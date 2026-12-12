@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Living README: a pixel ocean panel — whale, koi, bubbles, palette, storm — that reacts to real GitHub activity.">
+<title>Living README — a panel that reacts to real GitHub activity</title>
+<link rel="stylesheet" href="demo.css">
+<script src="demo.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to the panel</a>
+
+<header class="site-header">
+  <p class="eyebrow">Crazy Concepts · GeltraxGT</p>
+  <h1>Living README</h1>
+  <p class="lede">
+    A pixel ocean — whale, koi, bubbles — that reacts to
+    <strong>real GitHub activity</strong>. Commit a lot and the whale
+    speeds up; merge pull requests and the koi gather; break CI and a
+    storm rolls in. The panel below is generated from live data and
+    refreshed every six hours. The four previews further down are
+    <strong>simulated</strong>, and labelled as such.
+  </p>
+  <p class="status" id="status" role="status" aria-live="polite">
+    <span class="status-dot" aria-hidden="true"></span>
+    <span id="status-text">Loading the real panel…</span>
+  </p>
+</header>
+
+<main id="main">
+  <section class="panel-section" aria-labelledby="real-heading">
+    <div class="section-head">
+      <h2 id="real-heading">The real panel</h2>
+      <span class="badge badge-loading" id="real-badge">Loading…</span>
+    </div>
+    <p class="section-note">
+      Generated from GeltraxGT&rsquo;s public GitHub activity over the
+      last seven days. Nothing here is hand-picked: if the ocean looks
+      calm, the week was calm.
+    </p>
+
+    <div class="real-layout">
+      <figure class="stage-card">
+        <div class="stage" id="real-stage">
+          <div class="loading" id="real-loading">
+            <span class="pixel-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span>Loading the real panel…</span>
+          </div>
+          <img id="real-img" alt="Animated pixel ocean panel generated from real GitHub activity: a whale crossing the water with koi and bubbles." hidden>
+          <div class="asset-error" id="real-error" role="alert" hidden>
+            <h3>The real panel could not be loaded</h3>
+            <p>
+              <code>assets/living.svg</code> is missing or unreachable.
+              It is generated, not committed by hand — run
+              <code>python -m living generate --fetch</code> from the
+              repository root, then reload. If you opened this page as a
+              local file, serve the repository over HTTP instead so the
+              assets can be fetched.
+            </p>
+          </div>
+        </div>
+        <figcaption id="real-caption">
+          The current panel, exactly as generated. The readout beside it
+          is the state that produced this frame.
+        </figcaption>
+      </figure>
+
+      <aside class="readout-card" aria-labelledby="readout-heading">
+        <h3 id="readout-heading">State readout</h3>
+        <p class="readout-source">
+          Live from <code>assets/state.json</code>, the same file the
+          generator writes next to the SVG.
+        </p>
+        <div class="loading loading-inline" id="readout-loading">
+          <span class="pixel-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span>Loading state…</span>
+        </div>
+        <div class="asset-error" id="readout-error" role="alert" hidden>
+          <h4>State readout unavailable</h4>
+          <p>
+            <code>assets/state.json</code> could not be loaded, so the
+            numbers behind the panel cannot be shown honestly. Generate
+            it with <code>python -m living generate --fetch</code> and
+            reload.
+          </p>
+        </div>
+        <p class="simulated-warning" id="simulated-warning" hidden>
+          Heads up: the current <code>state.json</code> is marked
+          <code>simulated: true</code> — this panel was generated from a
+          preset, not from real activity.
+        </p>
+        <dl class="readout" id="readout" hidden></dl>
+        <h4 class="metrics-heading" id="metrics-heading" hidden>Activity behind it (last 7 days)</h4>
+        <dl class="readout readout-metrics" id="metrics" hidden></dl>
+      </aside>
+    </div>
+  </section>
+
+  <section class="panel-section" aria-labelledby="presets-heading">
+    <div class="section-head">
+      <h2 id="presets-heading">Preset previews</h2>
+      <span class="badge badge-simulated">Simulated preview</span>
+    </div>
+    <p class="section-note">
+      These four panels are <strong>simulated previews</strong>:
+      fixed, made-up activity fed through the same generator so you can
+      see every mood of the ocean without waiting for a stormy week.
+      They are not real activity and never claim to be — preset
+      generation writes <code>simulated: true</code> into its state.
+    </p>
+
+    <div class="preset-grid">
+      <article class="preset-card" data-preset="calm">
+        <div class="preset-head">
+          <h3>Calm</h3>
+          <span class="badge badge-simulated">Simulated preview</span>
+        </div>
+        <div class="stage stage-small">
+          <div class="loading" data-loading>
+            <span class="pixel-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span>Loading simulated preview…</span>
+          </div>
+          <img data-img alt="Simulated preview of the calm state: a slow whale, scattered koi and few bubbles in daylight." hidden>
+          <div class="asset-error" data-error role="alert" hidden>
+            <h4>Preview unavailable</h4>
+            <p><code>assets/presets/calm.svg</code> could not be loaded.</p>
+          </div>
+        </div>
+        <p class="preset-note">A quiet week: the whale drifts, koi wander, barely a bubble.</p>
+        <button type="button" class="enlarge" data-enlarge disabled>View larger</button>
+      </article>
+
+      <article class="preset-card" data-preset="busy">
+        <div class="preset-head">
+          <h3>Busy</h3>
+          <span class="badge badge-simulated">Simulated preview</span>
+        </div>
+        <div class="stage stage-small">
+          <div class="loading" data-loading>
+            <span class="pixel-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span>Loading simulated preview…</span>
+          </div>
+          <img data-img alt="Simulated preview of the busy state: a fast whale, koi gathered together and dense bubbles." hidden>
+          <div class="asset-error" data-error role="alert" hidden>
+            <h4>Preview unavailable</h4>
+            <p><code>assets/presets/busy.svg</code> could not be loaded.</p>
+          </div>
+        </div>
+        <p class="preset-note">Commits flying and pull requests merging: fast whale, gathered koi, fizzing water.</p>
+        <button type="button" class="enlarge" data-enlarge disabled>View larger</button>
+      </article>
+
+      <article class="preset-card" data-preset="storm">
+        <div class="preset-head">
+          <h3>Storm</h3>
+          <span class="badge badge-simulated">Simulated preview</span>
+        </div>
+        <div class="stage stage-small">
+          <div class="loading" data-loading>
+            <span class="pixel-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span>Loading simulated preview…</span>
+          </div>
+          <img data-img alt="Simulated preview of the storm state: dark water, rain streaks and a choppy surface, shown when CI is failing." hidden>
+          <div class="asset-error" data-error role="alert" hidden>
+            <h4>Preview unavailable</h4>
+            <p><code>assets/presets/storm.svg</code> could not be loaded.</p>
+          </div>
+        </div>
+        <p class="preset-note">Failing CI on a recently pushed public repo: rain, chop, and a whale pushing through it.</p>
+        <button type="button" class="enlarge" data-enlarge disabled>View larger</button>
+      </article>
+
+      <article class="preset-card" data-preset="night">
+        <div class="preset-head">
+          <h3>Night</h3>
+          <span class="badge badge-simulated">Simulated preview</span>
+        </div>
+        <div class="stage stage-small">
+          <div class="loading" data-loading>
+            <span class="pixel-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span>Loading simulated preview…</span>
+          </div>
+          <img data-img alt="Simulated preview of the night state: the pixel ocean under a dark night palette." hidden>
+          <div class="asset-error" data-error role="alert" hidden>
+            <h4>Preview unavailable</h4>
+            <p><code>assets/presets/night.svg</code> could not be loaded.</p>
+          </div>
+        </div>
+        <p class="preset-note">Late hours in India (IST): the palette follows the clock into night.</p>
+        <button type="button" class="enlarge" data-enlarge disabled>View larger</button>
+      </article>
+    </div>
+  </section>
+
+  <section class="panel-section" aria-labelledby="mapping-heading">
+    <h2 id="mapping-heading">How activity becomes ocean</h2>
+    <dl class="mapping">
+      <div>
+        <dt>Commits (7 days)</dt>
+        <dd>Ocean energy and whale speed — a quiet week drifts, a heavy week races.</dd>
+      </div>
+      <div>
+        <dt>Merged pull requests (7 days)</dt>
+        <dd>How tightly the koi gather.</dd>
+      </div>
+      <div>
+        <dt>Contributions (7 days)</dt>
+        <dd>Bubble and plankton density.</dd>
+      </div>
+      <div>
+        <dt>Failing CI</dt>
+        <dd>A storm — rain and choppy water — while the latest workflow run on any of the 15 most recently pushed public repos is failing.</dd>
+      </div>
+      <div>
+        <dt>Hour (IST)</dt>
+        <dd>Palette: dawn, day, dusk or night by the clock in India.</dd>
+      </div>
+      <div>
+        <dt>Month</dt>
+        <dd>Season tint, India-aware: winter, summer, monsoon, autumn. Season only tints; rain means storm, never decoration.</dd>
+      </div>
+    </dl>
+    <p class="section-note">
+      Honest limits: public data only, refreshed every six hours rather
+      than live, and the palette/season mapping is artistic. The numbers
+      in the readout are the real inputs; the ocean is an interpretation
+      of them.
+    </p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <p>
+    Living README · <code>GeltraxGT/living-readme</code> · generated with
+    <code>python -m living generate --fetch</code>. Presets are simulated
+    and labelled; the top panel is real.
+  </p>
+</footer>
+
+<dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-title">
+  <div class="lightbox-head">
+    <h2 id="lightbox-title">Simulated preview</h2>
+    <span class="badge badge-simulated">Simulated preview</span>
+    <button type="button" class="lightbox-close" id="lightbox-close">Close</button>
+  </div>
+  <img id="lightbox-img" alt="">
+  <p class="lightbox-note" id="lightbox-note"></p>
+</dialog>
+
+<noscript>
+  <style>
+    .loading, .status, .enlarge { display: none !important; }
+  </style>
+  <section class="panel-section noscript" aria-label="Panels without JavaScript">
+    <h2>Panels (JavaScript off)</h2>
+    <p>
+      The state readout needs JavaScript, but the panels themselves are
+      plain generated SVGs:
+    </p>
+    <figure class="stage-card">
+      <img src="../assets/living.svg" alt="Animated pixel ocean panel generated from real GitHub activity.">
+      <figcaption>The real panel (<code>assets/living.svg</code>).</figcaption>
+    </figure>
+    <div class="preset-grid">
+      <figure class="preset-card">
+        <h3>Calm <span class="badge badge-simulated">Simulated preview</span></h3>
+        <img src="../assets/presets/calm.svg" alt="Simulated preview of the calm state.">
+      </figure>
+      <figure class="preset-card">
+        <h3>Busy <span class="badge badge-simulated">Simulated preview</span></h3>
+        <img src="../assets/presets/busy.svg" alt="Simulated preview of the busy state.">
+      </figure>
+      <figure class="preset-card">
+        <h3>Storm <span class="badge badge-simulated">Simulated preview</span></h3>
+        <img src="../assets/presets/storm.svg" alt="Simulated preview of the storm state.">
+      </figure>
+      <figure class="preset-card">
+        <h3>Night <span class="badge badge-simulated">Simulated preview</span></h3>
+        <img src="../assets/presets/night.svg" alt="Simulated preview of the night state.">
+      </figure>
+    </div>
+  </section>
+</noscript>
+</body>
+</html>
