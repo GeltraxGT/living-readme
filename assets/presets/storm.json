@@ -1,0 +1,22 @@
+{
+  "bubble_density": 0.4375,
+  "energy": 0.4617,
+  "koi_count": 6,
+  "koi_gather": 0.4,
+  "label": "storm",
+  "metrics": {
+    "commits_7d": 22,
+    "contributions_7d": 35,
+    "failing_ci_repos": 2,
+    "hour_ist": 18,
+    "merged_prs_7d": 2,
+    "month": 7,
+    "open_prs": 3,
+    "username": "GeltraxGT"
+  },
+  "palette": "dusk",
+  "season": "monsoon",
+  "simulated": true,
+  "storm": true,
+  "whale_speed": 32.3
+}
