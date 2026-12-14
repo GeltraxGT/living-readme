@@ -1,22 +1,22 @@
 {
   "bubble_density": 1.0,
   "energy": 1.0,
-  "koi_count": 6,
+  "koi_count": 9,
   "koi_gather": 1.0,
-  "label": "busy",
+  "label": "storm",
   "metrics": {
-    "commits_7d": 1600,
-    "contributions_7d": 2471,
-    "failing_ci_repos": 0,
-    "hour_ist": 13,
-    "merged_prs_7d": 409,
+    "commits_7d": 2117,
+    "contributions_7d": 3338,
+    "failing_ci_repos": 2,
+    "hour_ist": 9,
+    "merged_prs_7d": 577,
     "month": 12,
-    "open_prs": 3,
+    "open_prs": 6,
     "username": "GeltraxGT"
   },
   "palette": "day",
   "season": "winter",
   "simulated": false,
-  "storm": false,
+  "storm": true,
   "whale_speed": 14.0
 }
