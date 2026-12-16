@@ -396,12 +396,24 @@ def _festival_anchor(
 def _festival_on_date(
     day: datetime.date,
 ) -> Optional[tuple[dict, datetime.date]]:
-    """Festival whose anchor is within FESTIVAL_WINDOW_DAYS of ``day``."""
-    for festival in FESTIVALS:
+    """Festival whose anchor is within FESTIVAL_WINDOW_DAYS of ``day``.
+
+    Windows can overlap (Onam 2026-08-26 and Raksha Bandhan 2026-08-28
+    are two days apart), so the nearest anchor wins; an exact tie goes
+    to the earlier anchor, then to table order.
+    """
+    best: Optional[tuple[int, datetime.date, int, dict, datetime.date]] = None
+    for order, festival in enumerate(FESTIVALS):
         for anchor in _festival_anchors(festival):
-            if abs((day - anchor).days) <= FESTIVAL_WINDOW_DAYS:
-                return festival, anchor
-    return None
+            distance = abs((day - anchor).days)
+            if distance > FESTIVAL_WINDOW_DAYS:
+                continue
+            key = (distance, anchor, order)
+            if best is None or key < best[:3]:
+                best = (*key, festival, anchor)
+    if best is None:
+        return None
+    return best[3], best[4]
 
 
 def _write_outputs(out_path: Path, svg: str, state_path: Path, state_text: str) -> None:

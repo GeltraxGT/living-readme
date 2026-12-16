@@ -522,6 +522,25 @@ class TestSeasonFestival(CliTestCase):
         self.assertNotIn("festival", state)
         self.assertEqual(state["season"], "autumn")
 
+    def test_overlapping_festival_windows_pick_nearest_anchor(self):
+        # Onam (2026-08-26) and Raksha Bandhan (2026-08-28) windows
+        # overlap; the nearest anchor wins, an exact tie the earlier one.
+        cases = (
+            ("2026-08-26", "onam"),
+            ("2026-08-27", "onam"),  # one day from each: earlier anchor
+            ("2026-08-28", "raksha-bandhan"),
+            ("2026-08-30", "raksha-bandhan"),
+        )
+        for date, festival_id in cases:
+            with self.subTest(date=date):
+                code, _, _ = self.run_cli(
+                    *self.generate_args("--preset", "busy", "--date", date)
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(
+                    self.read_state()["festival"]["id"], festival_id
+                )
+
     def test_date_holi_and_2027_diwali(self):
         cases = (
             ("2026-03-04", "holi", "spring"),
