@@ -19,9 +19,9 @@ Sources, all bounded:
 - Failing CI: the user's public repos, most recently pushed first,
   bounded to 15; a repo counts when its latest workflow run has
   ``conclusion == "failure"`` -> ``failing_ci_repos``.
-- ``hour_ist`` / ``month`` / ``day_of_month`` / ``year`` from the
-  current Asia/Kolkata time (the day and year feed the festival
-  lookup in ``living.state``).
+- ``hour_ist`` / ``minute_ist`` / ``month`` / ``day_of_month`` / ``year``
+  from the current Asia/Kolkata time (the day and year feed the festival
+  lookup in ``living.state``; hour + minute feed the clock).
 
 The HTTP layer is a small injectable ``transport`` callable so parsing is
 testable offline::
@@ -279,6 +279,7 @@ def fetch_activity(username, token=None, transport=None, now=None) -> dict:
         "open_prs": open_prs,
         "failing_ci_repos": failing,
         "hour_ist": ist_now.hour,
+        "minute_ist": ist_now.minute,
         "month": ist_now.month,
         "day_of_month": ist_now.day,
         "year": ist_now.year,

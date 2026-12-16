@@ -23,6 +23,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SVG_NS = "{http://www.w3.org/2000/svg}"
 
 
+# Hour (IST) each palette label stands for in the test fixtures, so
+# a fixture that says palette="dawn" renders at 06:00, not at the
+# default 14:00 — the renderer derives the sky from the clock.
+_PALETTE_HOURS = {"dawn": (6, 0), "day": (12, 0), "dusk": (18, 0),
+                  "night": (23, 0)}
+
+
 def make_state(**overrides):
     state = {
         "label": "busy",
@@ -41,12 +48,17 @@ def make_state(**overrides):
             "open_prs": 4,
             "failing_ci_repos": 0,
             "hour_ist": 14,
+            "minute_ist": 0,
             "month": 7,
             "username": "GeltraxGT",
         },
         "simulated": False,
     }
     state.update(overrides)
+    if "palette" in overrides and overrides["palette"] in _PALETTE_HOURS:
+        hour, minute = _PALETTE_HOURS[overrides["palette"]]
+        state["metrics"]["hour_ist"] = hour
+        state["metrics"]["minute_ist"] = minute
     return state
 
 
@@ -164,14 +176,143 @@ class RenderSvgTest(unittest.TestCase):
             root = parse(render_svg(make_state(season=season, storm=False)))
             self.assertEqual(by_class(root, "rain"), [], season)
 
-    def test_storm_forces_dark_palette(self):
-        # Even with palette=day, a storm renders the dark storm gradient,
-        # not the day gradient.
+    def test_storm_darkens_but_keeps_the_clock(self):
+        # A storm must NOT hide day/night: it darkens the time-of-day
+        # sky instead of replacing it with one dark palette.
         day_svg = render_svg(make_state(palette="day", storm=False))
-        storm_svg = render_svg(make_state(palette="day", storm=True, label="storm"))
-        self.assertNotEqual(day_svg, storm_svg)
-        self.assertIn("#0d1420", storm_svg)  # storm sky top
-        self.assertNotIn("#5fb6dd", storm_svg)  # day sky top
+        storm_day = render_svg(make_state(palette="day", storm=True, label="storm"))
+        storm_night = render_svg(
+            make_state(palette="night", storm=True, label="storm")
+        )
+        self.assertNotEqual(day_svg, storm_day)
+        self.assertNotEqual(storm_day, storm_night)
+        # The exact day sky top is gone (darkened), but the storm-day
+        # sky is still brighter than the storm-night sky.
+        self.assertNotIn("#5fb6dd", storm_day)  # day sky top, darkened away
+        day_top = re.search(
+            r'id="skyGradient".*?<stop offset="0" stop-color="([^"]+)"',
+            storm_day, re.S,
+        ).group(1)
+        night_top = re.search(
+            r'id="skyGradient".*?<stop offset="0" stop-color="([^"]+)"',
+            storm_night, re.S,
+        ).group(1)
+        self.assertNotEqual(day_top, night_top)
+        day_brightness = sum(
+            int(day_top[i:i + 2], 16) for i in (1, 3, 5)
+        )
+        night_brightness = sum(
+            int(night_top[i:i + 2], 16) for i in (1, 3, 5)
+        )
+        self.assertGreater(day_brightness, night_brightness)
+        # The orb still follows the clock through the storm: sun by day,
+        # moon at night, at different positions.
+        day_orb = re.search(
+            r'class="orb" cx="([\d.]+)" cy="([\d.]+)"', storm_day
+        )
+        night_orb = re.search(
+            r'class="orb" cx="([\d.]+)" cy="([\d.]+)"', storm_night
+        )
+        self.assertIsNotNone(day_orb)
+        self.assertIsNotNone(night_orb)
+        self.assertNotEqual(day_orb.groups(), night_orb.groups())
+        self.assertIn("orb-shadow", storm_night)  # crescent moon
+        self.assertNotIn("orb-shadow", storm_day)
+
+    def test_continuous_orb_arc(self):
+        # Sun rises east (left) at 06:00, peaks at noon, sets west at
+        # 18:00; the moon is up at 23:00.
+        def orb(hour, minute=0):
+            state = make_state()
+            state["metrics"]["hour_ist"] = hour
+            state["metrics"]["minute_ist"] = minute
+            match = re.search(
+                r'class="orb" cx="([\d.]+)" cy="([\d.]+)"',
+                render_svg(state),
+            )
+            self.assertIsNotNone(match, f"no orb at {hour}:{minute:02d}")
+            return float(match.group(1)), float(match.group(2))
+
+        x6, y6 = orb(6)
+        x12, y12 = orb(12)
+        x18, y18 = orb(18)
+        self.assertLess(x6, x12)
+        self.assertLess(x12, x18)
+        self.assertLess(y12, y6)  # noon orb is higher (smaller y)
+        self.assertLess(y12, y18)
+        # 07:30 sits between 06:00 and 09:00 — no bucket jump.
+        x730, _ = orb(7, 30)
+        self.assertGreater(x730, x6)
+        self.assertLess(x730, orb(9)[0])
+        # Moon at night: crescent shadow present; sun at noon: absent.
+        self.assertIn("orb-shadow", render_svg(make_state(palette="night")))
+        self.assertNotIn("orb-shadow", render_svg(make_state(palette="day")))
+
+    def test_caption_shows_ist_time(self):
+        state = make_state()
+        state["metrics"]["hour_ist"] = 19
+        state["metrics"]["minute_ist"] = 39
+        svg = render_svg(state)
+        self.assertIn("19:39 IST", svg)
+        self.assertIn("dusk", svg)
+        root = parse(svg)
+        self.assertIn("19:39 IST", text_of(root, "desc"))
+
+    def test_seasons_differ_in_storm(self):
+        # Season must read even in a storm: base sky/water shift +
+        # boosted tint + particles, not just the old 0.1 tint.
+        rendered = {
+            season: render_svg(
+                make_state(season=season, storm=True, label="storm")
+            )
+            for season in ("winter", "spring", "summer", "monsoon", "autumn")
+        }
+        self.assertEqual(len(set(rendered.values())), 5)
+        tops = {
+            season: re.search(
+                r'id="skyGradient".*?<stop offset="0" stop-color="([^"]+)"',
+                svg, re.S,
+            ).group(1)
+            for season, svg in rendered.items()
+        }
+        self.assertEqual(len(set(tops.values())), 5)
+
+    def test_season_tint_stronger_in_storm(self):
+        def tint_opacity(storm):
+            svg = render_svg(
+                make_state(season="winter", storm=storm,
+                           label="storm" if storm else "busy")
+            )
+            match = re.search(
+                r'class="season-tint"[^>]*opacity="([\d.]+)"', svg
+            )
+            self.assertIsNotNone(match)
+            return float(match.group(1))
+
+        self.assertGreater(tint_opacity(True), tint_opacity(False))
+        self.assertGreaterEqual(tint_opacity(False), 0.15)
+
+    def test_committed_state_json_carries_the_clock(self):
+        # state.json must carry hour/minute/time_of_day, consistent
+        # with each other, and the refresh workflow must be hourly.
+        state = json.loads(
+            (REPO_ROOT / "assets" / "state.json").read_text(encoding="utf-8")
+        )
+        self.assertIn("minute_ist", state)
+        self.assertIn("time_ist", state)
+        self.assertIn("time_of_day", state)
+        self.assertEqual(
+            state["time_ist"],
+            f"{state['metrics']['hour_ist']:02d}:"
+            f"{state['metrics']['minute_ist']:02d}",
+        )
+        self.assertEqual(state["minute_ist"], state["metrics"]["minute_ist"])
+        self.assertEqual(state["time_of_day"], state["palette"])
+        refresh = (REPO_ROOT / ".github" / "workflows" / "refresh.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"17 * * * *"', refresh)  # hourly, not 6-hourly
+        self.assertNotIn("*/6", refresh)
 
     def test_palettes_differ(self):
         rendered = {
@@ -475,6 +616,47 @@ class CliIntegrationTest(unittest.TestCase):
             state = json.loads(state_out.read_text(encoding="utf-8"))
             self.assertTrue(state["simulated"])
             self.assertEqual(state["label"], "busy")
+
+    def test_generate_time_override_sets_clock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "x.svg"
+            state_out = Path(tmp) / "x.json"
+            result = subprocess.run(
+                [
+                    sys.executable, "-m", "living", "generate",
+                    "--preset", "busy", "--time", "23:15",
+                    "--out", str(out),
+                    "--state-out", str(state_out),
+                ],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            state = json.loads(state_out.read_text(encoding="utf-8"))
+            self.assertEqual(state["metrics"]["hour_ist"], 23)
+            self.assertEqual(state["metrics"]["minute_ist"], 15)
+            self.assertEqual(state["time_ist"], "23:15")
+            self.assertEqual(state["time_of_day"], "night")
+            self.assertIn("23:15 IST", out.read_text(encoding="utf-8"))
+
+    def test_generate_bad_time_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [
+                    sys.executable, "-m", "living", "generate",
+                    "--preset", "busy", "--time", "25:99",
+                    "--out", str(Path(tmp) / "x.svg"),
+                    "--state-out", str(Path(tmp) / "x.json"),
+                ],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("invalid --time", result.stderr)
 
 
 if __name__ == "__main__":

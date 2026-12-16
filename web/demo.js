@@ -62,7 +62,7 @@
     });
   }
 
-  /* The real panel is regenerated every six hours; bypass stale caches
+  /* The real panel is regenerated every hour; bypass stale caches
      so visitors see the current ocean, not last week's. */
   function fresh(url) {
     return url + "?v=" + Date.now();
@@ -106,6 +106,8 @@
     ["koi_gather", "Koi gathering", formatPercent],
     ["bubble_density", "Bubble density", formatPercent],
     ["palette", "Palette (IST clock)", titleCase],
+    ["time_ist", "Clock (IST)", String],
+    ["time_of_day", "Time of day", titleCase],
     ["season", "Season", titleCase],
     ["festival", "Festival", formatFestival],
     ["storm", "Storm (failing CI)", formatYesNo],
@@ -120,6 +122,7 @@
     ["open_prs", "Open pull requests", String],
     ["failing_ci_repos", "Repos with failing CI", String],
     ["hour_ist", "Hour (IST)", String],
+    ["minute_ist", "Minute (IST)", String],
     ["month", "Month", String]
   ];
 
@@ -142,7 +145,242 @@
 
   var realImageFailed = false;
 
+  /* Live clock (IST): ticks every second for the display, re-draws
+     the sky strip and re-fetches state.json every minute, and reloads
+     the real panel when the generated hour has changed. The panel
+     itself is a static SVG refreshed hourly — only this card is live.
+     The sky strip mirrors the generator's time-of-day keyframes
+     (living/render.py _TIME_KEYFRAMES) in miniature: same minute
+     boundaries, same sun arc 06:00-18:00 and moon at night. */
+  var lastStateHour = null;
+  var lastStateMinute = null;
+  var lastStateSeason = null;
+  var simTotal = null; /* null = live; otherwise simulated minutes */
+
+  /* Phase boundaries, same as the generator: dawn 05:00, day 09:00,
+     dusk 17:00, night 20:00. */
+  var PHASES = [
+    { at: 0, name: "night" },
+    { at: 300, name: "dawn" },
+    { at: 540, name: "day" },
+    { at: 1020, name: "dusk" },
+    { at: 1200, name: "night" },
+    { at: 1440, name: "night" }
+  ];
+
+  /* Sky keyframes for the strip: [minute, sky top/mid/bottom, orb, stars]. */
+  var SKY_KEYS = [
+    [0, ["#050914", "#0d1b38", "#14264d"], "#f4f1de", 72],
+    [300, ["#050914", "#0d1b38", "#14264d"], "#f4f1de", 72],
+    [360, ["#2e3a67", "#8a5a7d", "#f2a65a"], "#ffb26b", 24],
+    [540, ["#5fb6dd", "#a8dcf0", "#dff6ff"], "#ffd93d", 0],
+    [720, ["#6fc3e8", "#b8e4f5", "#eaf9ff"], "#ffe14d", 0],
+    [960, ["#5fb6dd", "#a8dcf0", "#dff6ff"], "#ffd93d", 0],
+    [1020, ["#3b2f63", "#9c4a6e", "#e76f51"], "#ff8c5a", 30],
+    [1110, ["#3b2f63", "#9c4a6e", "#e76f51"], "#ff8c5a", 30],
+    [1200, ["#050914", "#0d1b38", "#14264d"], "#f4f1de", 72],
+    [1440, ["#050914", "#0d1b38", "#14264d"], "#f4f1de", 72]
+  ];
+
+  function hexRgb(hex) {
+    return [
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16)
+    ];
+  }
+
+  function lerpHex(a, b, t) {
+    var ra = hexRgb(a), rb = hexRgb(b);
+    var out = "#";
+    for (var i = 0; i < 3; i++) {
+      var v = Math.round(ra[i] + (rb[i] - ra[i]) * t);
+      out += ("0" + v.toString(16)).slice(-2);
+    }
+    return out;
+  }
+
+  function phaseFor(total) {
+    var name = "night";
+    for (var i = 0; i < PHASES.length; i++) {
+      if (total >= PHASES[i].at) name = PHASES[i].name;
+    }
+    return name;
+  }
+
+  function nextChange(total) {
+    var bounds = [300, 540, 1020, 1200, 1440];
+    for (var i = 0; i < bounds.length; i++) {
+      if (total < bounds[i]) {
+        return { at: bounds[i] % 1440, inMinutes: bounds[i] - total,
+                 name: phaseFor(bounds[i] % 1440) };
+      }
+    }
+    return { at: 300, inMinutes: 1440 - total + 300, name: "dawn" };
+  }
+
+  function skyFor(total) {
+    var before = SKY_KEYS[0], after = SKY_KEYS[SKY_KEYS.length - 1], t = 0;
+    for (var i = 0; i < SKY_KEYS.length - 1; i++) {
+      if (total >= SKY_KEYS[i][0] && total < SKY_KEYS[i + 1][0]) {
+        before = SKY_KEYS[i];
+        after = SKY_KEYS[i + 1];
+        t = (total - before[0]) / (after[0] - before[0]);
+        break;
+      }
+    }
+    var sky = [];
+    for (var j = 0; j < 3; j++) sky.push(lerpHex(before[1][j], after[1][j], t));
+    return {
+      sky: sky,
+      orb: lerpHex(before[2], after[2], t),
+      stars: Math.round(before[3] + (after[3] - before[3]) * t)
+    };
+  }
+
+  function orbFor(total) {
+    var progress, isMoon;
+    if (total >= 360 && total <= 1080) {
+      progress = (total - 360) / 720; isMoon = false;
+    } else if (total >= 1080) {
+      progress = (total - 1080) / 720; isMoon = true;
+    } else {
+      progress = (total + 360) / 720; isMoon = true;
+    }
+    return {
+      x: 24 + 252 * progress,
+      y: 52 - 34 * Math.sin(Math.PI * progress),
+      isMoon: isMoon
+    };
+  }
+
+  function istNow() {
+    var parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata", hour12: false,
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    }).formatToParts(new Date());
+    var get = function (type) {
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].type === type) return parseInt(parts[i].value, 10);
+      }
+      return 0;
+    };
+    /* en-GB hour "24" at midnight: normalise to 0. */
+    var hour = get("hour") % 24;
+    return { hour: hour, minute: get("minute"), second: get("second"),
+             total: hour * 60 + get("minute") };
+  }
+
+  function pad2(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
+
+  function renderSkyStrip(total) {
+    var sky = skyFor(total);
+    var orb = orbFor(total);
+    var stars = "";
+    /* Deterministic star dots from the minute, so the strip does not
+       reshuffle every second. */
+    for (var i = 0; i < Math.min(sky.stars, 14); i++) {
+      var sx = (Math.sin(total * 12.9898 + i * 78.233) * 43758.5453 % 1 + 1) % 1;
+      var sy = (Math.sin(total * 3.7 + i * 11.13) * 24634.6345 % 1 + 1) % 1;
+      stars += '<circle cx="' + (8 + sx * 284).toFixed(1) + '" cy="' +
+        (4 + sy * 40).toFixed(1) + '" r="1.6" fill="#ffffff" opacity="0.85"/>';
+    }
+    var moonShadow = orb.isMoon
+      ? '<circle cx="' + (orb.x + 5).toFixed(1) + '" cy="' + (orb.y - 3).toFixed(1) +
+        '" r="9" fill="' + sky.sky[1] + '"/>'
+      : "";
+    $("#clock-sky").innerHTML =
+      '<svg viewBox="0 0 300 90" preserveAspectRatio="none" style="width:100%;height:90px;display:block" role="presentation">' +
+      '<defs><linearGradient id="clockSky" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="' + sky.sky[0] + '"/>' +
+      '<stop offset="0.55" stop-color="' + sky.sky[1] + '"/>' +
+      '<stop offset="1" stop-color="' + sky.sky[2] + '"/></linearGradient></defs>' +
+      '<rect x="0" y="0" width="300" height="58" fill="url(#clockSky)"/>' +
+      stars +
+      '<circle cx="' + orb.x.toFixed(1) + '" cy="' + orb.y.toFixed(1) +
+      '" r="17" fill="' + sky.orb + '" opacity="0.18"/>' +
+      '<circle cx="' + orb.x.toFixed(1) + '" cy="' + orb.y.toFixed(1) +
+      '" r="10" fill="' + sky.orb + '"/>' + moonShadow +
+      '<rect x="0" y="58" width="300" height="32" fill="#0a3556"/>' +
+      '<rect x="0" y="58" width="300" height="2" fill="' + sky.sky[2] + '"/>' +
+      "</svg>";
+  }
+
+  function tickClock() {
+    var now = istNow();
+    var total = simTotal === null ? now.total : simTotal;
+    var phase = phaseFor(total);
+    var next = nextChange(total);
+    var clockText = simTotal === null
+      ? pad2(now.hour) + ":" + pad2(now.minute) + ":" + pad2(now.second) + " IST"
+      : pad2(Math.floor(total / 60)) + ":" + pad2(total % 60) + " IST (simulated)";
+    $("#clock-time").textContent = clockText;
+    $("#clock-phase").textContent =
+      titleCase(phase) +
+      (lastStateSeason ? " · " + titleCase(lastStateSeason) : "") +
+      (simTotal === null ? " — live IST" : " — simulated preview");
+    $("#clock-next").textContent =
+      titleCase(next.name) + " in " + next.inMinutes + " min" +
+      " (at " + pad2(Math.floor(next.at / 60)) + ":" +
+      pad2(next.at % 60) + " IST)";
+    $("#clock-badge").textContent = simTotal === null ? "Live" : "Simulated";
+    $("#clock-badge").className =
+      "badge " + (simTotal === null ? "badge-real" : "badge-simulated");
+    $("#clock-sim-note").hidden = simTotal === null;
+    renderSkyStrip(total);
+  }
+
+  function minuteTick() {
+    /* Re-fetch state.json every minute; reload the panel only when
+       the generated hour/minute actually changed. */
+    tickClock();
+    fetch(fresh(REAL_STATE), { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("state.json: HTTP " + response.status);
+        return response.json();
+      })
+      .then(function (state) {
+        if (state.metrics) {
+          var hour = state.metrics.hour_ist;
+          var minute = state.metrics.minute_ist;
+          if (hour !== lastStateHour || minute !== lastStateMinute) {
+            lastStateHour = hour;
+            lastStateMinute = minute;
+            var img = $("#real-img");
+            img.src = fresh(REAL_SVG);
+          }
+          if (state.season) lastStateSeason = state.season;
+        }
+      })
+      .catch(function () { /* keep the old panel; next minute retries */ });
+  }
+
+  function wireLiveClock() {
+    document.querySelectorAll("[data-sim-time]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var value = button.dataset.simTime;
+        simTotal = value === "" ? null : parseInt(value, 10);
+        document.querySelectorAll("[data-sim-time]").forEach(function (b) {
+          b.setAttribute(
+            "aria-pressed", b === button ? "true" : "false"
+          );
+        });
+        tickClock();
+      });
+    });
+    tickClock();
+    setInterval(function () { tickClock(); }, 1000);
+    setInterval(minuteTick, 60000);
+  }
+
   function showRealState(state) {
+    if (state.metrics) {
+      lastStateHour = state.metrics.hour_ist;
+      lastStateMinute = state.metrics.minute_ist;
+    }
+    if (state.season) lastStateSeason = state.season;
     $("#readout-loading").hidden = true;
     var readout = $("#readout");
     if (fillReadout(readout, state, STATE_FIELDS) > 0) {
@@ -456,4 +694,5 @@
   loadPresets();
   loadSeasonsFestivals();
   wireLightbox();
+  wireLiveClock();
 })();

@@ -1,12 +1,15 @@
 name: Refresh living panel
 
 # Regenerate assets/living.svg + assets/state.json from real GitHub
-# activity every six hours, and on manual dispatch. Commits only when
-# the generated assets actually changed.
+# activity every hour, and on manual dispatch. Commits only when
+# the generated assets actually changed. Hourly (not 6-hourly) so the
+# panel's clock — dawn/day/dusk/night by IST hour+minute — never goes
+# stale by more than an hour; the profile SVG itself is still a static
+# snapshot between refreshes (GitHub READMEs cannot tick live).
 on:
   schedule:
-    # Every 6 hours (minute 17, off the congested top of the hour).
-    - cron: "17 */6 * * *"
+    # Every hour (minute 17, off the congested top of the hour).
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
