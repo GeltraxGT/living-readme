@@ -50,9 +50,12 @@ simulated inputs, `simulated: true`.
 Self-contained animated SVG (SMIL/CSS animation inside SVG, no external
 refs, no scripts). Pixel whale + koi from bitmap maps rendered as rects,
 bubbles/plankton count from bubble_density, palette gradients, storm =
-dark palette + rain streaks + choppy surface, season accent (e.g. monsoon
-rain even without storm? No — season only tints; rain is storm-only, keep
-honest mapping). Deterministic for identical state. Valid XML. Includes
+dark palette + rain streaks + choppy surface, season accent (winter
+snowfall, spring petals, summer rays, monsoon drizzle — a lighter,
+slower particle class than storm rain, skipped entirely while
+storming — autumn leaves; a festival overrides the season accent
+with its own colours/particles, but never hides storm rain).
+Deterministic for identical state. Valid XML. Includes
 `<title>`/`<desc>` describing state + metrics for accessibility.
 Whale animation duration = whale_speed; koi positions cluster by koi_gather.
 
@@ -68,14 +71,59 @@ raise; never fabricate. Token from env GITHUB_TOKEN if present.
 ## CLI (python -m living)
 - `generate [--out assets/living.svg] [--state-out assets/state.json]
   [--data snapshot.json | --preset calm|busy|storm|night | --fetch]
-  [--username GeltraxGT]`
+  [--username GeltraxGT]
+  [--season winter|spring|summer|monsoon|autumn]
+  [--festival <id-or-name>] [--date YYYY-MM-DD]`
 - Exit 0 ok, 2 usage/input error, 1 runtime failure.
 - Preset generation writes simulated:true into state.json.
+
+## Seasons & festivals (slices A+B+C, one canonical table)
+- `living.state` maps months to five real India seasons (12-2 winter,
+  3-4 spring, 5-6 summer, 7-9 monsoon, 10-11 autumn) and carries the
+  active festival (`festival` + `festival_window`, or nulls). The CLI
+  preview layer only overrides presentation after `compute_state`:
+  `--season` / `--festival` / `--date` never touch activity numbers
+  or `simulated`, and the festival it writes is the full canonical
+  entry (id/name/region/colours/particle/date/end/year), the same
+  shape `living.state` writes.
+- Festival table: canonical in `living/festivals.json` (20 festivals,
+  2025-2027 explicit dates; lunar festivals are looked up, NOT
+  computed; flagged `approximate` when they can shift ~1 day).
+  `living/cli.py` reads it through `living.festivals` and keeps no
+  separate table; `web/demo.js` mirrors the 20 ids/names/regions
+  by hand — update both together. A festival is active from 2 days
+  before its start to 2 days after its end (multi-day: start-2 to
+  end+2). Precedence on overlap: an in-range festival beats one that
+  only reaches the day through its window; ties fall to table order
+  (India-first). A festival overrides the season for rendering, but
+  the state carries both. CLI precedence is explicit `--season` >
+  festival's season > `--date` season, explicit `--festival` >
+  `--date` festival; an explicit `--festival` with no `--date`
+  anchors at its occurrence nearest today.
+- `--date` is an IST calendar date (strict YYYY-MM-DD): its month is
+  written into the activity (so `metrics.month` follows the preview
+  date) and sets season/festival; a `--date` with no festival on it
+  clears any festival the snapshot carried. Overrides change
+  presentation only — never activity numbers, never `simulated`.
+  Bad `--date`/`--festival` fails (exit 2) before any fetch.
+- Preview assets: `assets/seasons/<season>.svg` (5) and
+  `assets/festivals/<id>.svg` (20), each generated from the busy
+  preset with `--festival` (or `--season`) on a representative
+  date, `simulated: true`. The renderer draws the festival's
+  colours and particles on top of the season particles.
 
 ## Demo (web/)
 Static, no external resources. Shows real current panel
 (../assets/living.svg + state.json readout) and preset previews
 (../assets/presets/<name>.svg) clearly labelled "simulated preview".
+The state readout shows season and, when present, festival
+(name/region/date) rows, and tolerates state with neither.
+A "Seasons & festivals" section offers a 5-season selector and a
+festival selector (data table mirrors the canonical 20 festivals in
+`living/festivals.json`) that
+load ../assets/seasons/<season>.svg / ../assets/festivals/<id>.svg,
+each labelled "simulated preview"; a missing file gets an honest
+"preview not generated yet" error state, never a blank box.
 Loading state first, never blank. Keyboard accessible.
 
 ## Refresh workflow
