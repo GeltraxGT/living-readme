@@ -10,7 +10,7 @@ Usage (see CONTRACT.md):
                               [--username GeltraxGT]
                               [--season winter|spring|summer|monsoon|autumn]
                               [--festival diwali]
-                              [--date 2026-11-08]
+                              [--date 2026-11-08] [--time 19:39]
 
 With no source flag, ``generate`` fetches real activity (same as
 ``--fetch``). Exit codes: 0 success, 2 usage/input error,
@@ -147,6 +147,7 @@ _NUMERIC_ACTIVITY_KEYS = (
     "open_prs",
     "failing_ci_repos",
     "hour_ist",
+    "minute_ist",
     "month",
     "day_of_month",
     "day",
@@ -239,6 +240,15 @@ def build_parser() -> argparse.ArgumentParser:
             "also sets metrics month. Use it to generate dated previews."
         ),
     )
+    generate.add_argument(
+        "--time",
+        metavar="HH:MM",
+        help=(
+            "preview clock (IST, 24-hour): sets hour_ist/minute_ist in "
+            "the generated state, so a day/night preview can be made at "
+            "any hour without waiting for it; activity is untouched"
+        ),
+    )
     return parser
 
 
@@ -325,6 +335,17 @@ def _activity_from_fetch(username: str) -> dict:
 def _season_for_month(month: int) -> str:
     """CLI preview season for a month (five seasons; see SEASONS)."""
     return _SEASON_BY_MONTH[month]
+
+
+def _parse_time(text: str) -> tuple[int, int]:
+    """Parse a --time value as an IST clock time, or fail (exit 2)."""
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", text or ""):
+        raise _InputError(
+            f"invalid --time {text!r}: expected HH:MM (24-hour), "
+            "e.g. 19:39"
+        )
+    hour, minute = text.split(":")
+    return int(hour), int(minute)
 
 
 def _parse_date(text: str) -> datetime.date:
@@ -468,6 +489,7 @@ def _generate(args: argparse.Namespace) -> int:
     # Preview inputs are validated before any fetch, so a bad --date or
     # --festival fails fast (exit 2) without touching the network.
     preview_date = _parse_date(args.date) if args.date is not None else None
+    preview_time = _parse_time(args.time) if args.time is not None else None
     festival_arg = (
         _resolve_festival(args.festival) if args.festival is not None else None
     )
@@ -488,6 +510,8 @@ def _generate(args: argparse.Namespace) -> int:
         simulated = False
 
     activity.setdefault("username", args.username)
+    if preview_time is not None:
+        activity["hour_ist"], activity["minute_ist"] = preview_time
     if preview_date is not None:
         # The preview date is the date the panel pretends to show, so the
         # echoed metrics month follows it, not the preset/snapshot month.

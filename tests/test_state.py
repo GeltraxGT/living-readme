@@ -54,6 +54,7 @@ class TestDefaultsAndShape(unittest.TestCase):
                 "open_prs": 0,
                 "failing_ci_repos": 0,
                 "hour_ist": 0,
+                "minute_ist": 0,
                 "month": 12,
                 "day_of_month": 0,
                 "year": 0,
@@ -68,6 +69,7 @@ class TestDefaultsAndShape(unittest.TestCase):
                 "label", "energy", "whale_speed", "koi_count", "koi_gather",
                 "bubble_density", "palette", "season", "festival",
                 "festival_window", "storm", "metrics", "simulated",
+                "minute_ist", "time_ist", "time_of_day",
             },
         )
 
@@ -197,6 +199,53 @@ class TestPaletteAndSeason(unittest.TestCase):
         self.assertEqual(
             seasons, {"winter", "spring", "summer", "monsoon", "autumn"}
         )
+
+
+class TestTimeOfDayAndClock(unittest.TestCase):
+    def test_phase_boundaries_are_minute_exact(self):
+        # The task's boundary hours, with minutes: 8:59 is still dawn,
+        # 9:00 is day; 19:59 is still dusk, 20:00 is night.
+        cases = [
+            (3, 0, "night"), (4, 59, "night"), (5, 0, "dawn"),
+            (6, 0, "dawn"), (8, 59, "dawn"), (9, 0, "day"),
+            (12, 0, "day"), (16, 59, "day"), (17, 0, "dusk"),
+            (18, 30, "dusk"), (19, 39, "dusk"), (19, 59, "dusk"),
+            (20, 0, "night"), (23, 0, "night"),
+        ]
+        for hour, minute, phase in cases:
+            with self.subTest(hour=hour, minute=minute):
+                state = compute_state(
+                    activity(hour_ist=hour, minute_ist=minute)
+                )
+                self.assertEqual(state["time_of_day"], phase)
+                self.assertEqual(state["palette"], phase)
+                self.assertEqual(
+                    state["time_ist"], f"{hour:02d}:{minute:02d}"
+                )
+                self.assertEqual(state["minute_ist"], minute)
+                self.assertEqual(state["metrics"]["minute_ist"], minute)
+
+    def test_minute_defaults_to_zero_and_wraps(self):
+        self.assertEqual(compute_state(activity())["minute_ist"], 0)
+        self.assertEqual(compute_state(activity())["time_ist"], "12:00")
+        self.assertEqual(
+            compute_state(activity(hour_ist=10, minute_ist=75))["minute_ist"],
+            15,
+        )
+        self.assertEqual(
+            compute_state(activity(hour_ist=10, minute_ist=75))["time_ist"],
+            "10:15",
+        )
+
+    def test_time_of_day_does_not_change_other_keys(self):
+        # The clock only adds time keys; activity mapping is untouched.
+        plain = compute_state(activity(hour_ist=12))
+        timed = compute_state(activity(hour_ist=12, minute_ist=45))
+        for key in (
+            "label", "energy", "whale_speed", "koi_count", "koi_gather",
+            "bubble_density", "palette", "season", "storm", "simulated",
+        ):
+            self.assertEqual(plain[key], timed[key], key)
 
 
 class TestFestivalInState(unittest.TestCase):
@@ -449,6 +498,7 @@ class TestFetchActivityMocked(unittest.TestCase):
                 "open_prs": 3,
                 "failing_ci_repos": 1,
                 "hour_ist": 1,
+                "minute_ist": 30,
                 "month": 12,
                 "day_of_month": 13,
                 "year": 2026,

@@ -20,7 +20,7 @@
     <strong>real GitHub activity</strong>. Commit a lot and the whale
     speeds up; merge pull requests and the koi gather; break CI and a
     storm rolls in. The panel below is generated from live data and
-    refreshed every six hours. The four previews further down are
+    refreshed every hour. The four previews further down are
     <strong>simulated</strong>, and labelled as such, as are the
     season and festival previews in the seasons section.
   </p>
@@ -96,6 +96,42 @@
         <h4 class="metrics-heading" id="metrics-heading" hidden>Activity behind it (last 7 days)</h4>
         <dl class="readout readout-metrics" id="metrics" hidden></dl>
       </aside>
+    </div>
+  </section>
+
+  <section class="panel-section" aria-labelledby="clock-heading">
+    <div class="section-head">
+      <h2 id="clock-heading">Live clock (IST)</h2>
+      <span class="badge badge-real" id="clock-badge">Live</span>
+    </div>
+    <p class="section-note">
+      The panel above is a static SVG, refreshed hourly — a GitHub
+      README image cannot tick live, and neither can this one. This
+      card <em>is</em> live: it reads your clock in India time, shows
+      the current phase and the minutes until the next change, and
+      re-draws the little sky strip every minute. Every minute it also
+      re-fetches <code>state.json</code> and reloads the panel when
+      the generated hour has changed. The time buttons are
+      <strong>simulated</strong> — they preview the sky strip at that
+      hour without touching the real panel.
+    </p>
+    <div class="clock-card">
+      <p class="clock-time" id="clock-time" aria-live="off">--:--:-- IST</p>
+      <p class="clock-phase" id="clock-phase">Loading the clock…</p>
+      <p class="clock-next" id="clock-next"></p>
+      <div class="clock-sky" id="clock-sky" role="img" aria-label="Live sky strip: the sun or moon on its arc for the current India time."></div>
+      <div class="clock-sim" role="group" aria-label="Simulate a time of day">
+        <span class="control-label">Try a time (simulated)</span>
+        <button type="button" class="sim-btn" data-sim-time="360">06:00 dawn</button>
+        <button type="button" class="sim-btn" data-sim-time="720">12:00 day</button>
+        <button type="button" class="sim-btn" data-sim-time="1110">18:30 dusk</button>
+        <button type="button" class="sim-btn" data-sim-time="1380">23:00 night</button>
+        <button type="button" class="sim-btn" data-sim-time="">Back to live</button>
+      </div>
+      <p class="simulated-warning" id="clock-sim-note" hidden>
+        Simulated time — the sky strip above is previewing this hour.
+        The real panel is unaffected.
+      </p>
     </div>
   </section>
 
@@ -281,7 +317,7 @@
       </div>
       <div>
         <dt>Hour (IST)</dt>
-        <dd>Palette: dawn, day, dusk or night by the clock in India.</dd>
+        <dd>Clock, minute-exact: the sky interpolates dawn→day→dusk→night (dawn 05:00–08:59, day 09:00–16:59, dusk 17:00–19:59, night otherwise); the sun arcs 06:00–18:00 and the moon takes over at night. A storm only darkens the sky — storm-day stays brighter than storm-night.</dd>
       </div>
       <div>
         <dt>Month</dt>
@@ -293,10 +329,13 @@
       </div>
     </dl>
     <p class="section-note">
-      Honest limits: public data only, refreshed every six hours rather
+      Honest limits: public data only, refreshed every hour rather
       than live, and the palette/season mapping is artistic. The numbers
       in the readout are the real inputs; the ocean is an interpretation
-      of them.
+      of them. The profile panel is a static SVG between hourly
+      refreshes — only the live clock card above ticks every minute,
+      and GitHub Camo may cache the README image for a while after a
+      refresh.
     </p>
   </section>
 </main>

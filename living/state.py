@@ -18,8 +18,12 @@ Mapping summary (artistic, but fixed and documented here):
 - ``koi_count`` is a baseline school of 3 plus one koi per open PR,
   capped at 10, so open work is visible in the panel.
 - ``bubble_density`` comes from ``contributions_7d``, saturating at 80.
-- ``palette`` comes from ``hour_ist``: 5-8 dawn, 9-16 day, 17-19 dusk,
-  anything else night.
+- ``palette`` comes from ``hour_ist`` + ``minute_ist``: 5:00-8:59 dawn,
+  9:00-16:59 day, 17:00-19:59 dusk, anything else night. ``time_of_day``
+  is the same continuous phase name (kept separate from ``palette`` so
+  the bucket label stays stable while the renderer interpolates
+  smoothly inside it); ``time_ist`` is the ``"HH:MM"`` IST clock
+  string and ``minute_ist`` the minute (0-59).
 - ``season`` is India-aware with five real seasons: 12-2 winter,
   3-4 spring, 5-6 summer, 7-9 monsoon, 10-11 autumn.  (Spring used to
   be folded into summer; the contract was amended to make it real and
@@ -90,11 +94,23 @@ def _count(activity: dict, field: str) -> int:
 
 
 def _palette(hour_ist: int) -> str:
-    if 5 <= hour_ist <= 8:
+    return _time_of_day(hour_ist, 0)
+
+
+def _time_of_day(hour_ist: int, minute_ist: int) -> str:
+    """Continuous phase name from IST hour + minute.
+
+    Boundaries are minute-exact: dawn 05:00-08:59, day 09:00-16:59,
+    dusk 17:00-19:59, night otherwise. The renderer interpolates the
+    sky smoothly inside a phase (and across its edges); this name is
+    the coarse label the caption and state.json carry.
+    """
+    total = (hour_ist % 24) * 60 + (minute_ist % 60)
+    if 300 <= total < 540:
         return "dawn"
-    if 9 <= hour_ist <= 16:
+    if 540 <= total < 1020:
         return "day"
-    if 17 <= hour_ist <= 19:
+    if 1020 <= total < 1200:
         return "dusk"
     return "night"
 
@@ -136,6 +152,8 @@ def compute_state(activity: dict) -> dict:
 
     counts = {field: _count(activity, field) for field in _COUNT_FIELDS}
     hour_ist = _count(activity, "hour_ist") % 24
+    minute_ist = _count(activity, "minute_ist") % 60
+    time_of_day = _time_of_day(hour_ist, minute_ist)
     # Month 0 (the default) wraps to December; 13 wraps to January, etc.
     month = ((_count(activity, "month") - 1) % 12) + 1
     day_of_month = _day_of_month(activity)
@@ -176,6 +194,7 @@ def compute_state(activity: dict) -> dict:
         "open_prs": counts["open_prs"],
         "failing_ci_repos": counts["failing_ci_repos"],
         "hour_ist": hour_ist,
+        "minute_ist": minute_ist,
         "month": month,
         "day_of_month": day_of_month,
         "year": year,
@@ -198,6 +217,9 @@ def compute_state(activity: dict) -> dict:
         "koi_gather": round(koi_gather, 4),
         "bubble_density": round(bubble_density, 4),
         "palette": _palette(hour_ist),
+        "time_of_day": time_of_day,
+        "time_ist": f"{hour_ist:02d}:{minute_ist:02d}",
+        "minute_ist": minute_ist,
         "season": _season(month),
         "festival": festival,
         "festival_window": festival_window,

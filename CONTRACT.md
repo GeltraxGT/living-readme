@@ -14,21 +14,24 @@ screenshots/GIF, Pages, final verification.
 
 ## Activity input (dict, all optional, defaults 0)
 `commits_7d`, `contributions_7d`, `merged_prs_7d`, `open_prs`,
-`failing_ci_repos`, `hour_ist` (0-23), `month` (1-12), `day_of_month`
-(1-31, alias `day`), `year`, `username`.
+`failing_ci_repos`, `hour_ist` (0-23), `minute_ist` (0-59),
+`month` (1-12), `day_of_month` (1-31, alias `day`), `year`, `username`.
 
 ## State (living.state.compute_state(activity) -> dict)
 Keys: `label` (calm|active|busy|storm), `energy` 0..1, `whale_speed`
 (seconds per crossing, lower=faster), `koi_count` int, `koi_gather` 0..1,
-`bubble_density` 0..1, `palette` (dawn|day|dusk|night), `season`
+`bubble_density` 0..1, `palette` (dawn|day|dusk|night), `time_of_day`
+(same phase name as `palette`, from hour + minute), `time_ist`
+(`"HH:MM"` IST clock string), `minute_ist` (0-59), `season`
 (winter|spring|summer|monsoon|autumn — India-aware), `festival` (active
 festival entry from the fixed table, or null), `festival_window`
 (its +/-2-day active window, or null), `storm` bool,
-`metrics` (echo of inputs), `simulated` bool.
+`metrics` (echo of inputs, incl. `minute_ist`), `simulated` bool.
 Rules: energy from commits_7d (0→0.15 floor, saturates ~60); koi gather
 from merged_prs_7d; bubbles from contributions_7d; storm iff
-failing_ci_repos>0 (label storm overrides); palette from hour_ist
-(5-8 dawn, 9-16 day, 17-19 dusk, else night); season from month
+failing_ci_repos>0 (label storm overrides); palette/time_of_day from
+hour_ist + minute_ist, minute-exact (05:00-08:59 dawn, 09:00-16:59 day,
+17:00-19:59 dusk, else night); season from month
 (12-2 winter, 3-4 spring, 5-6 summer, 7-9 monsoon, 10-11 autumn —
 spring is real, summer narrowed; amended from the original four-season
 mapping). Deterministic, pure.
@@ -49,12 +52,22 @@ simulated inputs, `simulated: true`.
 ## Render (living.render.render_svg(state, width=900, height=450) -> str)
 Self-contained animated SVG (SMIL/CSS animation inside SVG, no external
 refs, no scripts). Pixel whale + koi from bitmap maps rendered as rects,
-bubbles/plankton count from bubble_density, palette gradients, storm =
-dark palette + rain streaks + choppy surface, season accent (winter
-snowfall, spring petals, summer rays, monsoon drizzle — a lighter,
-slower particle class than storm rain, skipped entirely while
-storming — autumn leaves; a festival overrides the season accent
-with its own colours/particles, but never hides storm rain).
+bubbles/plankton count from bubble_density. The sky is continuous
+time-of-day: sky/water gradients interpolate between dawn/day/dusk/night
+keyframes by IST hour + minute, the sun arcs 06:00-18:00 and the moon
+arcs at night, stars fade in after dark, and the caption shows the
+clock (`"19:39 IST · dusk"`). A storm keeps rain + choppy surface but
+only darkens the time-of-day sky — storm-day is visibly brighter than
+storm-night and the orb still follows the clock. Season drives the base
+sky/water colours (blended toward a season hue), a stronger tint
+(boosted further in a storm), its own particles (winter snowfall,
+spring petals, summer rays, monsoon drizzle — a lighter, slower
+particle class than storm rain, skipped entirely while storming —
+autumn leaves; spring petals and autumn leaves thicken in a storm)
+and the creatures' animation tempo (winter sluggish, summer quick;
+never whale_speed/koi_count/koi_gather, which stay honest activity
+mappings). A festival overrides the season accent with its own
+colours/particles, but never hides storm rain.
 Deterministic for identical state. Valid XML. Includes
 `<title>`/`<desc>` describing state + metrics for accessibility.
 Whale animation duration = whale_speed; koi positions cluster by koi_gather.
@@ -65,15 +78,17 @@ totalCommitContributions, totalPullRequestContributions,
 totalIssueContributions; contribution calendar sum), merged PRs last 7d
 via search API, failing CI: list user's public repos (bounded, most
 recently pushed 15), latest workflow run per repo conclusion=failure
-counts. hour_ist/month/day_of_month/year from current Asia/Kolkata time. Network errors
-raise; never fabricate. Token from env GITHUB_TOKEN if present.
+counts. hour_ist/minute_ist/month/day_of_month/year from current Asia/Kolkata time.
+Network errors raise; never fabricate. Token from env GITHUB_TOKEN if present.
 
 ## CLI (python -m living)
 - `generate [--out assets/living.svg] [--state-out assets/state.json]
   [--data snapshot.json | --preset calm|busy|storm|night | --fetch]
   [--username GeltraxGT]
   [--season winter|spring|summer|monsoon|autumn]
-  [--festival <id-or-name>] [--date YYYY-MM-DD]`
+  [--festival <id-or-name>] [--date YYYY-MM-DD] [--time HH:MM]`
+  (`--time` sets the IST clock in the generated state for day/night
+  previews; bad `--time` fails, exit 2, before any fetch.)
 - Exit 0 ok, 2 usage/input error, 1 runtime failure.
 - Preset generation writes simulated:true into state.json.
 
@@ -116,6 +131,14 @@ raise; never fabricate. Token from env GITHUB_TOKEN if present.
 Static, no external resources. Shows real current panel
 (../assets/living.svg + state.json readout) and preset previews
 (../assets/presets/<name>.svg) clearly labelled "simulated preview".
+A live clock card shows the current IST time, its phase and the time
+until the next phase change, ticks every minute, re-fetches state.json
+each minute and reloads the panel when the generated hour changes;
+a small live sky strip (gradient + sun/moon on its arc) is re-rendered
+client-side from the visitor's local IST time every minute, with
+simulated time buttons (06:00 / 12:00 / 18:30 / 23:00) labelled as
+simulated. The profile panel itself stays a static SVG — the demo
+says so honestly.
 The state readout shows season and, when present, festival
 (name/region/date) rows, and tolerates state with neither.
 A "Seasons & festivals" section offers a 5-season selector and a
@@ -127,8 +150,11 @@ each labelled "simulated preview"; a missing file gets an honest
 Loading state first, never blank. Keyboard accessible.
 
 ## Refresh workflow
-Schedule every 6 hours + manual dispatch: run generator --fetch, commit
+Schedule every hour + manual dispatch: run generator --fetch, commit
 assets/living.svg + assets/state.json only if changed, honest bot message.
+Hourly (not 6-hourly) so the panel's clock never goes stale by more
+than an hour; the profile SVG itself is still a static snapshot between
+refreshes — a GitHub README image cannot tick live (see README).
 CI workflow: unittest on Python 3.10 + 3.12 (scaffold-provided).
 
 ## Verification bar

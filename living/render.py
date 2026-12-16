@@ -12,12 +12,24 @@ Slice B (issue #2). Binding rules live in ``CONTRACT.md``; in short:
 - Honest state mapping: whale crossing duration is ``whale_speed``
   seconds, the koi school has ``koi_count`` fish whose positions cluster
   as ``koi_gather`` rises, bubble/plankton counts come from
-  ``bubble_density``, palette gradients follow ``palette``, ``season``
-  drives its own particles and tint (winter snow, spring petals, summer
-  sun rays, monsoon drizzle, autumn leaves), and rain is storm-only
-  (``storm`` also forces a dark palette and a choppy surface). Monsoon
-  drizzle is a separate, lighter particle class from storm rain and is
-  never drawn during a storm; storm rain is never hidden by a festival.
+  ``bubble_density``, and the sky is **continuous time-of-day**: the
+  sky/water gradients interpolate smoothly between dawn/day/dusk/night
+  keyframes by IST hour + minute (``metrics.hour_ist`` /
+  ``metrics.minute_ist``, or top-level ``minute_ist``/``time_ist``),
+  the sun arcs 06:00-18:00 and the moon arcs at night, stars fade in
+  after dark, and the caption shows the clock (``"19:39 IST · dusk"``).
+  A storm keeps its rain and choppy surface but **never hides the
+  clock**: it only darkens the time-of-day sky, so storm-day is
+  visibly brighter than storm-night and the orb still follows the arc.
+- ``season`` drives the base sky/water colours (blended toward a
+  season hue), a stronger tint, its own particles, and the creatures'
+  animation tempo (winter sluggish, summer quick) — so a season reads
+  even in a storm, where the tint is boosted further. Season particles:
+  winter snow, spring petals, summer sun rays, monsoon drizzle,
+  autumn leaves; rain is storm-only (``storm`` also forces a choppy
+  surface). Monsoon drizzle is a separate, lighter particle class
+  from storm rain and is never drawn during a storm; storm rain is
+  never hidden by a festival.
 - ``festival`` (a dict with ``id``/``name``/``region``/``colours``/
   ``particle``, or ``festival_name`` as a string fallback) shifts the
   scene accent to the festival colours and adds festival particles
@@ -150,31 +162,85 @@ _PALETTES = {
         "stars": 72,
         "rays": 0.04,
     },
-    "storm": {
-        "sky": ("#0d1420", "#26313f", "#46586a"),
-        "water": ("#12384f", "#04121f"),
-        "surface": "#cbd5e1",
-        "orb": "#8b98a5",
-        "orb_y": 66,
-        "silhouette": "#131c28",
-        "sand": "#4a4238",
-        "whale": {"B": "#2e4d6b", "D": "#213a52", "L": "#b4c6d4",
-                  "H": "#5a7d9c", "W": "#ffffff", "E": "#08121c", "P": "#c47a7a"},
-        "stars": 0,
-        "rays": 0.0,
-    },
 }
+
+# A brighter midday variant, used only as a 12:00 keyframe so the
+# interpolation peaks at noon instead of plateauing from 09:00-16:00.
+_DAY_BRIGHT = {
+    "sky": ("#6fc3e8", "#b8e4f5", "#eaf9ff"),
+    "water": ("#22a0bd", "#0a5a86"),
+    "surface": "#ffffff",
+    "orb": "#ffe14d",
+    "orb_y": 62,
+    "silhouette": "#3d7a8c",
+    "sand": "#c2a878",
+    "whale": {"B": "#3574a8", "D": "#26567f", "L": "#e8f4fa",
+              "H": "#8fc3e4", "W": "#ffffff", "E": "#12212f", "P": "#f2a0a0"},
+    "stars": 0,
+    "rays": 0.16,
+}
+
+# Continuous time-of-day keyframes: (minute of IST day, palette).
+# The sky interpolates linearly between neighbours, so 07:30 is
+# visibly between dawn and day and 18:30 between dusk and night —
+# never a hard bucket switch at 09:00 or 17:00. Night wraps midnight.
+_TIME_KEYFRAMES = (
+    (0, _PALETTES["night"]),
+    (300, _PALETTES["night"]),    # 05:00, still night
+    (360, _PALETTES["dawn"]),     # 06:00, dawn
+    (540, _PALETTES["day"]),      # 09:00, day
+    (720, _DAY_BRIGHT),           # 12:00, brightest day
+    (960, _PALETTES["day"]),      # 16:00, day
+    (1020, _PALETTES["dusk"]),    # 17:00, dusk
+    (1110, _PALETTES["dusk"]),    # 18:30, dusk peak
+    (1200, _PALETTES["night"]),   # 20:00, night
+    (1440, _PALETTES["night"]),   # 24:00, night
+)
+
+# Season sky/water shift: each season blends the base sky and water
+# toward its hue, so the season is visible in the gradients themselves
+# — not only in the tint overlay or the particles. Stronger in a
+# storm, where the tint alone used to be drowned by the dark palette.
+_SEASON_SKY_SHIFT = {
+    "winter": ("#7fb8e8", 0.30, 0.42),   # cold blue
+    "spring": ("#f2b8d0", 0.30, 0.42),   # pink-green
+    "summer": ("#ffe9a8", 0.30, 0.42),   # bright warm
+    "monsoon": ("#6fae9a", 0.30, 0.42),  # grey-green
+    "autumn": ("#e8a04c", 0.30, 0.42),   # amber
+}
+
+# Season animation tempo (artistic only — never touches whale_speed,
+# koi_count or koi_gather, which stay honest activity mappings):
+# winter creatures move sluggishly, summer quickest.
+_SEASON_SWIM = {
+    "winter": 0.85,
+    "spring": 1.10,
+    "summer": 1.15,
+    "monsoon": 0.90,
+    "autumn": 1.0,
+}
+
+# Storm darkening: a storm darkens the time-of-day sky instead of
+# replacing it, so storm-day stays visibly brighter than storm-night.
+_STORM_DARKEN = 0.62
+_STORM_GREY_BLEND = 0.25
+_STORM_GREY = "#46586a"
 
 # Season tints: a translucent overlay colour + opacity per season.
 # Spring is accepted here even though living/state.py currently never
 # returns it (Slice A is adding it); render stays defensive.
+# Opacities are deliberately strong (0.15-0.20, boosted x1.5 in a
+# storm) so the season reads through rain and dark skies — the old
+# 0.07-0.12 tints were overwhelmed by the storm palette.
 _SEASON_TINTS = {
-    "winter": ("#bfe8ff", 0.12),
-    "spring": ("#f6c6d8", 0.08),
-    "summer": ("#ffe29a", 0.07),
-    "monsoon": ("#57c7a3", 0.10),
-    "autumn": ("#e8a04c", 0.10),
+    "winter": ("#bfe8ff", 0.20),
+    "spring": ("#f6c6d8", 0.17),
+    "summer": ("#ffe29a", 0.15),
+    "monsoon": ("#57c7a3", 0.20),
+    "autumn": ("#e8a04c", 0.20),
 }
+_SEASON_TINT_STORM_BOOST = 1.5
+_SEASON_TINT_MAX_OPACITY = 0.32
 
 # Festival particle kinds. A festival dict may name one in "particle";
 # anything unknown falls back to "confetti".
@@ -214,6 +280,157 @@ def _fmt(value):
     """Compact deterministic number formatting for SVG attributes."""
     text = f"{float(value):.2f}".rstrip("0").rstrip(".")
     return text if text not in ("-0", "") else "0"
+
+
+def _hex_to_rgb(colour):
+    colour = colour.lstrip("#")
+    return tuple(int(colour[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _rgb_to_hex(rgb):
+    return "#{:02x}{:02x}{:02x}".format(
+        *(max(0, min(255, int(round(channel)))) for channel in rgb)
+    )
+
+
+def _lerp_colour(a, b, t):
+    """Linear interpolation between two #rrggbb colours."""
+    ra, ga, ba = _hex_to_rgb(a)
+    rb, gb, bb = _hex_to_rgb(b)
+    return _rgb_to_hex((
+        ra + (rb - ra) * t,
+        ga + (gb - ga) * t,
+        ba + (bb - ba) * t,
+    ))
+
+
+def _darken_colour(colour, factor):
+    """Multiply a colour toward black by ``factor`` (0..1)."""
+    r, g, b = _hex_to_rgb(colour)
+    return _rgb_to_hex((r * factor, g * factor, b * factor))
+
+
+def _lerp_palette(a, b, t):
+    """Interpolate two palette dicts (colours, stars, rays)."""
+    return {
+        "sky": tuple(_lerp_colour(x, y, t) for x, y in zip(a["sky"], b["sky"])),
+        "water": tuple(_lerp_colour(x, y, t) for x, y in zip(a["water"], b["water"])),
+        "surface": _lerp_colour(a["surface"], b["surface"], t),
+        "orb": _lerp_colour(a["orb"], b["orb"], t),
+        "silhouette": _lerp_colour(a["silhouette"], b["silhouette"], t),
+        "sand": _lerp_colour(a["sand"], b["sand"], t),
+        "whale": {
+            key: _lerp_colour(a["whale"][key], b["whale"][key], t)
+            for key in a["whale"]
+        },
+        "stars": int(round(a["stars"] + (b["stars"] - a["stars"]) * t)),
+        "rays": a["rays"] + (b["rays"] - a["rays"]) * t,
+    }
+
+
+def _time_of_day_for(total_minutes):
+    """Phase name for a minute-of-day (same boundaries as living.state)."""
+    if 300 <= total_minutes < 540:
+        return "dawn"
+    if 540 <= total_minutes < 1020:
+        return "day"
+    if 1020 <= total_minutes < 1200:
+        return "dusk"
+    return "night"
+
+
+def _orb_position(total_minutes):
+    """Sun/moon arc position: sun 06:00-18:00, moon at night.
+
+    Both rise in the east (left), peak near the top at mid-arc and
+    set in the west (right). Returns (x, y, is_moon).
+    """
+    if 360 <= total_minutes <= 1080:
+        # 06:00-18:00 inclusive: the sun is still on the horizon at
+        # 18:00 itself; the moon takes over from 18:01.
+        progress = (total_minutes - 360) / 720.0
+        is_moon = False
+    elif total_minutes >= 1080:
+        progress = (total_minutes - 1080) / 720.0
+        is_moon = True
+    else:  # 00:00-06:00: second half of the night arc
+        progress = (total_minutes + 360) / 720.0
+        is_moon = True
+    x = 130 + 640 * progress
+    y = 132 - 96 * math.sin(math.pi * progress)
+    return x, y, is_moon
+
+
+def _scene_palette(hour_ist, minute_ist, season, storm):
+    """Full scene colours for an IST clock time, season and storm flag.
+
+    Interpolates the time-of-day keyframes, blends the season hue
+    into sky/water, then — only if storming — darkens the result
+    instead of replacing it, so storm-day and storm-night differ and
+    the orb still follows the clock.
+    """
+    total = (hour_ist % 24) * 60 + (minute_ist % 60)
+    before = _TIME_KEYFRAMES[0][1]
+    after = _TIME_KEYFRAMES[-1][1]
+    span = 1.0
+    for index in range(len(_TIME_KEYFRAMES) - 1):
+        start_minute, start_palette = _TIME_KEYFRAMES[index]
+        end_minute, end_palette = _TIME_KEYFRAMES[index + 1]
+        if start_minute <= total < end_minute:
+            before, after = start_palette, end_palette
+            span = (total - start_minute) / (end_minute - start_minute)
+            break
+    else:
+        before = after = _TIME_KEYFRAMES[-1][1]
+        span = 0.0
+    scene = _lerp_palette(before, after, span)
+
+    # Season hue into the base sky/water (stronger in a storm).
+    shift_colour, calm_factor, storm_factor = _SEASON_SKY_SHIFT.get(
+        season, ("#ffffff", 0.0, 0.0)
+    )
+    factor = storm_factor if storm else calm_factor
+    if factor:
+        scene["sky"] = tuple(
+            _lerp_colour(stop, shift_colour, factor) for stop in scene["sky"]
+        )
+        scene["water"] = tuple(
+            _lerp_colour(stop, shift_colour, factor) for stop in scene["water"]
+        )
+        scene["surface"] = _lerp_colour(
+            scene["surface"], shift_colour, factor * 0.5
+        )
+
+    orb_x, orb_y, is_moon = _orb_position(total)
+    scene["orb_x"] = orb_x
+    scene["orb_y"] = orb_y
+    scene["is_moon"] = is_moon
+    scene["time_of_day"] = _time_of_day_for(total)
+    scene["time_ist"] = f"{hour_ist % 24:02d}:{minute_ist % 60:02d}"
+
+    if storm:
+        # Darken, don't replace: the clock stays visible through rain.
+        scene["sky"] = tuple(
+            _lerp_colour(
+                _darken_colour(stop, _STORM_DARKEN), _STORM_GREY,
+                _STORM_GREY_BLEND,
+            )
+            for stop in scene["sky"]
+        )
+        scene["water"] = tuple(
+            _darken_colour(stop, _STORM_DARKEN) for stop in scene["water"]
+        )
+        scene["surface"] = _darken_colour(scene["surface"], _STORM_DARKEN)
+        scene["silhouette"] = _darken_colour(scene["silhouette"], _STORM_DARKEN)
+        scene["sand"] = _darken_colour(scene["sand"], _STORM_DARKEN)
+        scene["orb"] = _darken_colour(scene["orb"], 0.75)
+        scene["whale"] = {
+            key: _darken_colour(value, _STORM_DARKEN)
+            for key, value in scene["whale"].items()
+        }
+        scene["stars"] = int(round(scene["stars"] * 0.35))
+        scene["rays"] = 0.0
+    return scene
 
 
 def _bitmap_rects(bitmap, colours, pixel, css_class):
@@ -305,18 +522,26 @@ def _normalise_state(state):
     label = state.get("label")
     if label not in _LABELS:
         label = "storm" if storm else "calm"
-    palette = state.get("palette")
-    if palette not in _PALETTES or palette == "storm":
-        palette = "day"
+    metrics = state.get("metrics")
+    if not isinstance(metrics, dict):
+        metrics = {}
+    # Clock: the IST hour/minute drive the continuous sky. Prefer the
+    # metrics echo (what living.state writes); fall back to top-level
+    # minute_ist / hour_ist, then to noon. ``palette`` in the input is
+    # only a label — the clock is the truth, so it is re-derived here
+    # and a stale bucket can never override the time.
+    hour_ist = int(_clamp(_as_float(
+        metrics.get("hour_ist", state.get("hour_ist", 12)), 0), 0, 23))
+    minute_ist = int(_clamp(_as_float(
+        metrics.get("minute_ist", state.get("minute_ist", 0)), 0), 0, 59))
+    total_minutes = hour_ist * 60 + minute_ist
+    palette = _time_of_day_for(total_minutes)
     season = state.get("season")
     if season not in _SEASON_TINTS:
         season = "summer"
     whale_speed = _as_float(state.get("whale_speed"), 32.0)
     if whale_speed <= 0:
         whale_speed = 32.0
-    metrics = state.get("metrics")
-    if not isinstance(metrics, dict):
-        metrics = {}
     return {
         "label": label,
         "energy": _clamp(_as_float(state.get("energy"), 0.3), 0.0, 1.0),
@@ -327,6 +552,10 @@ def _normalise_state(state):
             _as_float(state.get("bubble_density"), 0.25), 0.0, 1.0
         ),
         "palette": palette,
+        "time_of_day": palette,
+        "time_ist": f"{hour_ist:02d}:{minute_ist:02d}",
+        "hour_ist": hour_ist,
+        "minute_ist": minute_ist,
         "season": season,
         "festival": _normalise_festival(state),
         "storm": storm,
@@ -369,8 +598,9 @@ def _title_and_desc(state):
         title += " (simulated preview)"
 
     parts = [
-        f"A pixel-art ocean panel in a {state['label']} state: "
-        f"{state['palette']} palette, {state['season']} season."
+        f"A pixel-art ocean panel in a {state['label']} state at "
+        f"{state['time_ist']} IST ({state['time_of_day']}, "
+        f"{state['season']} season)."
     ]
     if festival is not None:
         festival_part = (
@@ -386,8 +616,9 @@ def _title_and_desc(state):
         parts.append(festival_part)
     if state["storm"]:
         parts.append(
-            "Storm: dark sky, rain streaks and a choppy surface, "
-            "because CI is failing."
+            "Storm: rain streaks and a choppy surface, because CI is "
+            "failing — but the sky, sun and moon still follow the clock, "
+            "so a storm at noon looks brighter than a storm at midnight."
         )
     parts.append(
         f"The whale crosses every {_fmt(state['whale_speed'])} seconds; "
@@ -419,11 +650,12 @@ def _title_and_desc(state):
 # Scene pieces. All coordinates are on the 900x450 design canvas.
 # --------------------------------------------------------------------------
 
-def _sky_and_orb(palette, palette_name, rng):
+def _sky_and_orb(scene, rng):
     parts = [f'<rect x="0" y="0" width="{_CANVAS_W}" height="{_HORIZON + 2}" '
              f'fill="url(#skyGradient)"/>']
-    # Stars (night/dusk/dawn only; the count comes from the palette).
-    for _ in range(palette["stars"]):
+    # Stars (night/dusk/dawn only; the count comes from the interpolated
+    # scene, so they fade in gradually after dark and thin out in a storm).
+    for _ in range(scene["stars"]):
         x = rng.uniform(8, _CANVAS_W - 8)
         y = rng.uniform(8, _HORIZON - 34)
         size = rng.choice((2, 2, 3))
@@ -436,23 +668,23 @@ def _sky_and_orb(palette, palette_name, rng):
             f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" repeatCount="indefinite"/>'
             f"</rect>"
         )
-    # Sun or moon with a soft halo.
-    orb_x = 748 if palette_name != "dawn" else 168
-    orb_y = palette["orb_y"]
+    # Sun or moon on its arc, with a soft halo.
+    orb_x = scene["orb_x"]
+    orb_y = scene["orb_y"]
     parts.append(
-        f'<circle class="orb-halo" cx="{orb_x}" cy="{orb_y}" r="46" '
-        f'fill="{palette["orb"]}" opacity="0.18"/>'
-        f'<circle class="orb" cx="{orb_x}" cy="{orb_y}" r="27" '
-        f'fill="{palette["orb"]}"/>'
+        f'<circle class="orb-halo" cx="{_fmt(orb_x)}" cy="{_fmt(orb_y)}" r="46" '
+        f'fill="{scene["orb"]}" opacity="0.18"/>'
+        f'<circle class="orb" cx="{_fmt(orb_x)}" cy="{_fmt(orb_y)}" r="27" '
+        f'fill="{scene["orb"]}"/>'
     )
-    if palette_name == "night":
+    if scene["is_moon"]:
         # Crescent shadow so the orb reads as a moon.
         parts.append(
-            f'<circle class="orb-shadow" cx="{orb_x + 13}" cy="{orb_y - 7}" '
-            f'r="23" fill="{palette["sky"][1]}"/>'
+            f'<circle class="orb-shadow" cx="{_fmt(orb_x + 13)}" cy="{_fmt(orb_y - 7)}" '
+            f'r="23" fill="{scene["sky"][1]}"/>'
         )
     # Pixel clouds drifting slowly across the sky.
-    cloud_fill = "#ffffff" if palette_name == "day" else palette["sky"][2]
+    cloud_fill = "#ffffff" if scene["time_of_day"] == "day" else scene["sky"][2]
     for index in range(4):
         base_x = rng.uniform(-60, 760)
         base_y = rng.uniform(18, 96)
@@ -472,7 +704,7 @@ def _sky_and_orb(palette, palette_name, rng):
             f'<g transform="scale({_fmt(scale)})">{blocks}</g></g>'
         )
     # Stepped pixel headlands on the horizon.
-    silhouette = palette["silhouette"]
+    silhouette = scene["silhouette"]
     for x, y, w, h in (
         (0, 138, 150, 19), (0, 126, 96, 14), (0, 116, 54, 12),
         (742, 140, 158, 17), (792, 128, 108, 14), (838, 118, 62, 12),
@@ -484,30 +716,30 @@ def _sky_and_orb(palette, palette_name, rng):
     return parts
 
 
-def _water(palette, rng, energy):
+def _water(scene, rng, energy):
     parts = [f'<rect x="0" y="{_HORIZON}" width="{_CANVAS_W}" '
              f'height="{_CANVAS_H - _HORIZON}" fill="url(#waterGradient)"/>']
     # Light rays slanting down from the surface (never in a storm).
-    if palette["rays"] > 0:
+    if scene["rays"] > 0:
         for index in range(5):
             x = 90 + index * 175 + rng.uniform(-24, 24)
             parts.append(
                 f'<polygon class="ray" points="{_fmt(x)},{_HORIZON} '
                 f'{_fmt(x + 42)},{_HORIZON} {_fmt(x + 96)},{_CANVAS_H} '
                 f'{_fmt(x + 18)},{_CANVAS_H}" fill="#ffffff" '
-                f'opacity="{_fmt(palette["rays"])}"/>'
+                f'opacity="{_fmt(scene["rays"])}"/>'
             )
     # Sea floor, rocks and swaying pixel seaweed.
     parts.append(
         f'<rect class="seafloor" x="0" y="{_CANVAS_H - 26}" width="{_CANVAS_W}" '
-        f'height="26" fill="{palette["sand"]}" opacity="0.55"/>'
+        f'height="26" fill="{scene["sand"]}" opacity="0.55"/>'
     )
     for _ in range(7):
         x = rng.uniform(30, _CANVAS_W - 30)
         rx = rng.uniform(16, 40)
         parts.append(
             f'<ellipse class="rock" cx="{_fmt(x)}" cy="{_CANVAS_H - 14}" '
-            f'rx="{_fmt(rx)}" ry="11" fill="{palette["silhouette"]}" opacity="0.7"/>'
+            f'rx="{_fmt(rx)}" ry="11" fill="{scene["silhouette"]}" opacity="0.7"/>'
         )
     for _ in range(9):
         x = rng.uniform(24, _CANVAS_W - 24)
@@ -532,7 +764,7 @@ def _water(palette, rng, energy):
     return parts
 
 
-def _surface(palette, storm, energy):
+def _surface(scene, storm, energy):
     """Animated surface line; storm makes it choppy and faster."""
     if storm:
         step, amplitude, dur = 18, 9.0, 1.5
@@ -558,7 +790,7 @@ def _surface(palette, storm, energy):
     css = "surface storm" if storm else "surface"
     return [
         f'<polyline class="{css}" points="{points(0)}" fill="none" '
-        f'stroke="{palette["surface"]}" stroke-width="3" '
+        f'stroke="{scene["surface"]}" stroke-width="3" '
         f'stroke-linejoin="round" opacity="0.9">'
         f'<animate attributeName="points" values="{points(0)};{points(1)};'
         f'{points(0)}" dur="{_fmt(dur)}s" repeatCount="indefinite"/></polyline>'
@@ -603,14 +835,14 @@ def _bubbles_and_plankton(state, rng):
     return parts
 
 
-def _whale(state, palette):
+def _whale(state, scene):
     pixel = 6
     whale_w = len(_WHALE_BITMAP[0]) * pixel
     speed = state["whale_speed"]
     # Negative begin: the whale is already mid-crossing on first paint,
     # never an empty panel waiting for it to swim in.
     begin = -speed * 0.38
-    rects = "".join(_bitmap_rects(_WHALE_BITMAP, palette["whale"], pixel, "whale-pixel"))
+    rects = "".join(_bitmap_rects(_WHALE_BITMAP, scene["whale"], pixel, "whale-pixel"))
     # Animated spout pixels above the head.
     spout = "".join(
         f'<rect class="spout" x="{sx}" y="{sy}" width="5" height="5" '
@@ -621,7 +853,8 @@ def _whale(state, palette):
             ((186, -22), (196, -32), (206, -22), (196, -14))
         )
     )
-    bob_dur = 5.5 - state["energy"] * 2.0
+    swim = _SEASON_SWIM.get(state["season"], 1.0)
+    bob_dur = (5.5 - state["energy"] * 2.0) / swim
     return [
         f'<g class="whale">'
         f'<animateTransform attributeName="transform" type="translate" '
@@ -653,7 +886,8 @@ def _koi_school(state, rng):
         flip = x > centre_x  # face back toward the middle of the panel
         colours = _KOI_VARIANTS[index % len(_KOI_VARIANTS)]
         rects = "".join(_bitmap_rects(_KOI_BITMAP, colours, pixel, "koi-pixel"))
-        dur = (3.4 + (index % 4) * 0.7) / (0.7 + state["energy"] * 0.6)
+        swim_tempo = _SEASON_SWIM.get(state["season"], 1.0)
+        dur = (3.4 + (index % 4) * 0.7) / ((0.7 + state["energy"] * 0.6) * swim_tempo)
         begin = -rng.uniform(0, dur)
         swim = 16 if not flip else -16
         inner_transform = (
@@ -689,7 +923,7 @@ def _rain(rng):
     return parts
 
 
-def _season_particles(state, palette, palette_name, rng):
+def _season_particles(state, scene, rng):
     """Season particles in the sky band (0..horizon), seeded by ``rng``.
 
     Winter snowflakes, spring blossom petals, summer sun rays, monsoon
@@ -700,7 +934,9 @@ def _season_particles(state, palette, palette_name, rng):
     flakes, bigger (3-6px vs 2-3px), fully opaque and falling faster
     with a stronger sideways wind, so the snow reads through the 80
     rain streaks instead of being drowned by them. Rain and snow are
-    drawn together in a storm — rain never hides the snow.
+    drawn together in a storm — rain never hides the snow. Spring
+    petals and autumn leaves also thicken in a storm (24 -> 36), so
+    every season stays visible through rain.
     """
     season = state["season"]
     storm = state["storm"]
@@ -730,7 +966,7 @@ def _season_particles(state, palette, palette_name, rng):
                 f'repeatCount="indefinite"/></rect>'
             )
     elif season == "spring":
-        for _ in range(24):
+        for _ in range(36 if storm else 24):
             x = rng.uniform(4, _CANVAS_W - 4)
             y = rng.uniform(-14, -4)
             colour = rng.choice(("#f9a8c9", "#fbcfe8", "#ffffff", "#f472b6"))
@@ -746,8 +982,8 @@ def _season_particles(state, palette, palette_name, rng):
                 f'repeatCount="indefinite"/></rect>'
             )
     elif season == "summer":
-        orb_x = 748 if palette_name != "dawn" else 168
-        orb_y = palette["orb_y"]
+        orb_x = scene["orb_x"]
+        orb_y = scene["orb_y"]
         for index in range(8):
             angle = (index / 8) * 2 * math.pi
             x1 = orb_x + 34 * math.cos(angle)
@@ -758,7 +994,7 @@ def _season_particles(state, palette, palette_name, rng):
             begin = -rng.uniform(0, dur)
             parts.append(
                 f'<line class="sun-ray" x1="{_fmt(x1)}" y1="{_fmt(y1)}" '
-                f'x2="{_fmt(x2)}" y2="{_fmt(y2)}" stroke="{palette["orb"]}" '
+                f'x2="{_fmt(x2)}" y2="{_fmt(y2)}" stroke="{scene["orb"]}" '
                 f'stroke-width="3" stroke-linecap="round" opacity="0.7">'
                 f'<animate attributeName="opacity" values="0.25;0.85;0.25" '
                 f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
@@ -782,7 +1018,7 @@ def _season_particles(state, palette, palette_name, rng):
                     f'begin="{_fmt(begin)}s" repeatCount="indefinite"/></line>'
                 )
     elif season == "autumn":
-        for _ in range(24):
+        for _ in range(36 if storm else 24):
             x = rng.uniform(4, _CANVAS_W - 4)
             y = rng.uniform(-14, -4)
             colour = rng.choice(("#e8a04c", "#d97706", "#c2410c", "#f5c04e"))
@@ -923,7 +1159,10 @@ def _festival_particles(festival, rng):
 def _caption(state):
     username = state["metrics"].get("username")
     label = state["label"]
-    text = f"{label} · {state['palette']} · {state['season']}"
+    text = (
+        f"{label} · {state['time_ist']} IST · "
+        f"{state['time_of_day']} · {state['season']}"
+    )
     festival = state["festival"]
     if festival is not None:
         text += f" · {festival['name']}"
@@ -963,29 +1202,41 @@ def render_svg(state, width=900, height=450):
     width = int(_clamp(_as_float(width, 900), 60, 4000)) or 900
     height = int(_clamp(_as_float(height, 450), 60, 4000)) or 450
 
-    palette_name = "storm" if state["storm"] else state["palette"]
-    palette = _PALETTES[palette_name]
+    # Continuous scene: sky/water/orb follow the IST clock; a storm
+    # only darkens them, never replaces them.
+    scene_colours = _scene_palette(
+        state["hour_ist"], state["minute_ist"], state["season"], state["storm"]
+    )
     rng = _seeded_rng(state)
     title, desc = _title_and_desc(state)
     tint_colour, tint_opacity = _SEASON_TINTS[state["season"]]
+    if state["storm"]:
+        tint_opacity = min(
+            tint_opacity * _SEASON_TINT_STORM_BOOST, _SEASON_TINT_MAX_OPACITY
+        )
+        # Darken the tint itself in a storm: a light tint at 0.30 over a
+        # near-black night sky would otherwise make storm-night read
+        # brighter than a calm night. The season hue survives (the sky
+        # shift and particles carry it too); the lift does not.
+        tint_colour = _darken_colour(tint_colour, 0.55)
 
     sky_stops = "".join(
         f'<stop offset="{offset}" stop-color="{colour}"/>'
-        for offset, colour in zip(("0", "0.55", "1"), palette["sky"])
+        for offset, colour in zip(("0", "0.55", "1"), scene_colours["sky"])
     )
     water_stops = "".join(
         f'<stop offset="{offset}" stop-color="{colour}"/>'
-        for offset, colour in zip(("0", "1"), palette["water"])
+        for offset, colour in zip(("0", "1"), scene_colours["water"])
     )
 
     scene = []
-    scene += _sky_and_orb(palette, palette_name, rng)
-    scene += _water(palette, rng, state["energy"])
+    scene += _sky_and_orb(scene_colours, rng)
+    scene += _water(scene_colours, rng, state["energy"])
     scene += _bubbles_and_plankton(state, rng)
     scene += _koi_school(state, rng)
-    scene += _whale(state, palette)
-    scene += _surface(palette, state["storm"], state["energy"])
-    scene += _season_particles(state, palette, palette_name, rng)
+    scene += _whale(state, scene_colours)
+    scene += _surface(scene_colours, state["storm"], state["energy"])
+    scene += _season_particles(state, scene_colours, rng)
     if state["storm"]:
         scene += _rain(rng)
     # Season tint over the whole scene.
@@ -1027,7 +1278,7 @@ def render_svg(state, width=900, height=450):
         f'<g transform="scale({scale_x} {scale_y})">'
         f'<g clip-path="url(#panelClip)">{"".join(scene)}</g>'
         f'<rect x="1" y="1" width="{_CANVAS_W - 2}" height="{_CANVAS_H - 2}" '
-        f'rx="17" fill="none" stroke="{palette["surface"]}" '
+        f'rx="17" fill="none" stroke="{scene_colours["surface"]}" '
         f'stroke-opacity="0.35" stroke-width="2"/>'
         f"</g></svg>"
     )
