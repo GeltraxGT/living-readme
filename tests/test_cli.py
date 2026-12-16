@@ -398,6 +398,219 @@ class TestOutputs(CliTestCase):
         self.assertEqual(self.read_state()["label"], "storm")
 
 
+class TestSeasonFestival(CliTestCase):
+    """--season / --festival / --date preview overrides.
+
+    The fakes' compute_state always returns season "winter" and no
+    festival key, which is exactly the defensive case: the CLI must
+    still produce the requested season/festival (as it must against the
+    real living.state, which knows four seasons and no festivals).
+    """
+
+    def test_season_override_sets_state_season(self):
+        code, stdout, _ = self.run_cli(
+            *self.generate_args("--preset", "busy", "--season", "spring")
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(self.read_state()["season"], "spring")
+        self.assertIn("season spring", stdout)
+
+    def test_season_override_keeps_preset_simulated(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args("--preset", "busy", "--season", "monsoon")
+        )
+        self.assertEqual(code, 0)
+        self.assertIs(self.read_state()["simulated"], True)
+
+    def test_every_season_is_accepted(self):
+        for season in ("winter", "spring", "summer", "monsoon", "autumn"):
+            with self.subTest(season=season):
+                code, _, _ = self.run_cli(
+                    *self.generate_args("--preset", "busy", "--season", season)
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(self.read_state()["season"], season)
+
+    def test_unknown_season_is_usage_error(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args("--preset", "busy", "--season", "wet")
+        )
+        self.assertEqual(code, 2)
+        self.assertFalse(self.out.exists())
+
+    def test_festival_by_id_sets_festival_and_season(self):
+        code, stdout, _ = self.run_cli(
+            *self.generate_args("--preset", "busy", "--festival", "diwali")
+        )
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        self.assertEqual(state["festival"]["id"], "diwali")
+        self.assertEqual(state["festival"]["name"], "Diwali")
+        self.assertEqual(state["festival"]["region"], "Pan-India")
+        self.assertEqual(state["festival"]["date"], "2026-11-08")
+        # Diwali's anchor is in November, so the season follows it.
+        self.assertEqual(state["season"], "autumn")
+        self.assertIn("festival Diwali", stdout)
+
+    def test_festival_by_name_and_alias(self):
+        for query in ("Diwali", "DIWALI", "Deepavali", "eid", "Eid al-Fitr"):
+            with self.subTest(query=query):
+                code, _, _ = self.run_cli(
+                    *self.generate_args("--preset", "busy", "--festival", query)
+                )
+                self.assertEqual(code, 0)
+                self.assertIn("festival", self.read_state())
+
+    def test_unknown_festival_is_input_error_listing_known(self):
+        code, _, stderr = self.run_cli(
+            *self.generate_args("--preset", "busy", "--festival", "nonsense")
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("diwali", stderr)
+        self.assertIn("unknown festival", stderr)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(self.calls["fetch_activity"], [])
+
+    def test_festival_never_fetches(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args("--preset", "calm", "--festival", "holi")
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(self.calls["fetch_activity"], [])
+
+    def test_explicit_season_beats_festival_season(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args(
+                "--preset", "busy", "--festival", "diwali", "--season", "winter"
+            )
+        )
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        self.assertEqual(state["festival"]["id"], "diwali")
+        self.assertEqual(state["season"], "winter")
+
+    def test_date_sets_season_and_metrics_month(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args("--preset", "busy", "--date", "2026-04-10")
+        )
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        self.assertEqual(state["season"], "spring")
+        self.assertEqual(state["metrics"]["month"], 4)
+        self.assertNotIn("festival", state)
+        # The preset's own month (7) is overridden by the preview date.
+        self.assertEqual(self.calls["compute_state"][0]["month"], 4)
+
+    def test_date_inside_festival_window_sets_festival(self):
+        # Diwali anchor 2026-11-08; two days either side is in-window.
+        for date in ("2026-11-06", "2026-11-08", "2026-11-10"):
+            with self.subTest(date=date):
+                code, _, _ = self.run_cli(
+                    *self.generate_args("--preset", "busy", "--date", date)
+                )
+                self.assertEqual(code, 0)
+                state = self.read_state()
+                self.assertEqual(state["festival"]["id"], "diwali")
+                self.assertEqual(state["season"], "autumn")
+
+    def test_date_outside_festival_window_sets_no_festival(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args("--preset", "busy", "--date", "2026-11-05")
+        )
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        self.assertNotIn("festival", state)
+        self.assertEqual(state["season"], "autumn")
+
+    def test_date_holi_and_2027_diwali(self):
+        cases = (
+            ("2026-03-04", "holi", "spring"),
+            ("2027-10-29", "diwali", "autumn"),
+            ("2026-01-14", "makar-sankranti", "winter"),
+            ("2026-12-25", "christmas", "winter"),
+        )
+        for date, festival_id, season in cases:
+            with self.subTest(date=date):
+                code, _, _ = self.run_cli(
+                    *self.generate_args("--preset", "busy", "--date", date)
+                )
+                self.assertEqual(code, 0)
+                state = self.read_state()
+                self.assertEqual(state["festival"]["id"], festival_id)
+                self.assertEqual(state["season"], season)
+
+    def test_date_month_mapping_covers_five_seasons(self):
+        cases = (
+            ("2026-01-20", "winter"),
+            ("2026-03-20", "spring"),  # Eid window: festival also set
+            ("2026-05-20", "summer"),
+            ("2026-08-20", "monsoon"),
+            ("2026-10-20", "autumn"),  # Durga Puja window: festival also set
+        )
+        for date, season in cases:
+            with self.subTest(date=date):
+                code, _, _ = self.run_cli(
+                    *self.generate_args("--preset", "busy", "--date", date)
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(self.read_state()["season"], season)
+
+    def test_explicit_festival_beats_date_festival(self):
+        # 2026-11-08 is Diwali, but the explicit festival wins.
+        code, _, _ = self.run_cli(
+            *self.generate_args(
+                "--preset", "busy", "--date", "2026-11-08",
+                "--festival", "christmas",
+            )
+        )
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        self.assertEqual(state["festival"]["id"], "christmas")
+        self.assertEqual(state["festival"]["date"], "2026-12-25")
+        self.assertEqual(state["season"], "winter")
+
+    def test_invalid_date_is_input_error(self):
+        for bad in ("2026-13-01", "2026-11-8", "tomorrow", "08/11/2026", ""):
+            with self.subTest(date=bad):
+                # Fresh outputs per sub-case: an earlier passing case in
+                # this loop must not leave files behind for a later one.
+                self.out.unlink(missing_ok=True)
+                self.state_out.unlink(missing_ok=True)
+                code, _, stderr = self.run_cli(
+                    *self.generate_args("--preset", "busy", "--date", bad)
+                )
+                self.assertEqual(code, 2)
+                self.assertIn("--date", stderr)
+                self.assertFalse(self.out.exists())
+
+    def test_bad_date_fails_before_fetch(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args("--fetch", "--date", "not-a-date")
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(self.calls["fetch_activity"], [])
+
+    def test_overrides_do_not_mark_fetched_data_simulated(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args("--fetch", "--season", "winter")
+        )
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        self.assertIs(state["simulated"], False)
+        self.assertEqual(state["season"], "winter")
+
+    def test_render_receives_overridden_state(self):
+        code, _, _ = self.run_cli(
+            *self.generate_args(
+                "--preset", "busy", "--date", "2026-11-08",
+            )
+        )
+        self.assertEqual(code, 0)
+        rendered_state, _, _ = self.calls["render_svg"][0]
+        self.assertEqual(rendered_state, self.read_state())
+        self.assertEqual(rendered_state["festival"]["id"], "diwali")
+
+
 class TestModuleEntryPoint(unittest.TestCase):
     """python -m living wiring, without needing the sibling slices."""
 
