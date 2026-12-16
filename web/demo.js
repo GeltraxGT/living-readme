@@ -15,21 +15,32 @@
   var PRESET_NAMES = ["calm", "busy", "storm", "night"];
   var SEASONS = ["winter", "spring", "summer", "monsoon", "autumn"];
 
-  /* Festival table, mirrored by hand from living/cli.py FESTIVALS (the
-     source of truth — if either changes, update the other). Anchor
-     dates are the main day of each festival, 2026 first; the preview
-     SVGs were generated from the 2026 anchors. Lunar dates can be a
-     day out with moon sighting; Durga Puja's anchor is Maha Ashtami. */
+  /* Festival table, mirrored by hand from living/festivals.json (the
+     canonical source of truth — if either changes, update the other).
+     Dates are the 2026 and 2027 anchors (range start for multi-day
+     festivals); the preview SVGs were generated from the 2026 anchors.
+     Lunar dates can be a day out with moon sighting. */
   var FESTIVALS = [
-    { id: "makar-sankranti", name: "Makar Sankranti", region: "Pan-India", dates: ["2026-01-14", "2027-01-14"] },
-    { id: "holi", name: "Holi", region: "Pan-India", dates: ["2026-03-04", "2027-03-22"] },
-    { id: "eid-al-fitr", name: "Eid al-Fitr", region: "Pan-India", dates: ["2026-03-20", "2027-03-10"] },
-    { id: "onam", name: "Onam", region: "Kerala", dates: ["2026-08-26", "2027-09-12"] },
-    { id: "raksha-bandhan", name: "Raksha Bandhan", region: "North India", dates: ["2026-08-28", "2027-08-17"] },
-    { id: "janmashtami", name: "Janmashtami", region: "Pan-India", dates: ["2026-09-04", "2027-08-25"] },
-    { id: "durga-puja", name: "Durga Puja", region: "West Bengal", dates: ["2026-10-19", "2027-10-07"] },
-    { id: "diwali", name: "Diwali", region: "Pan-India", dates: ["2026-11-08", "2027-10-29"] },
-    { id: "christmas", name: "Christmas", region: "Pan-India", dates: ["2026-12-25", "2027-12-25"] }
+    { id: "new-year", name: "New Year", region: "Worldwide", dates: ["2026-01-01", "2027-01-01"] },
+    { id: "pongal", name: "Pongal", region: "Tamil Nadu, India", dates: ["2026-01-14", "2027-01-14"] },
+    { id: "lunar-new-year", name: "Lunar New Year", region: "China / East and Southeast Asia", dates: ["2026-02-17", "2027-02-06"] },
+    { id: "carnival", name: "Carnival", region: "Brazil (Rio de Janeiro)", dates: ["2026-02-13", "2027-02-05"] },
+    { id: "holi", name: "Holi", region: "India", dates: ["2026-03-03", "2027-03-22"] },
+    { id: "eid-al-fitr", name: "Eid al-Fitr", region: "India / worldwide", dates: ["2026-03-20", "2027-03-10"] },
+    { id: "sakura", name: "Sakura (cherry blossom)", region: "Japan", dates: ["2026-03-25", "2027-03-25"] },
+    { id: "baisakhi", name: "Baisakhi", region: "Punjab, India", dates: ["2026-04-14", "2027-04-14"] },
+    { id: "bihu", name: "Rongali Bihu", region: "Assam, India", dates: ["2026-04-14", "2027-04-14"] },
+    { id: "songkran", name: "Songkran", region: "Thailand", dates: ["2026-04-13", "2027-04-13"] },
+    { id: "bastille", name: "Bastille Day", region: "France", dates: ["2026-07-14", "2027-07-14"] },
+    { id: "ganesh-chaturthi", name: "Ganesh Chaturthi", region: "Maharashtra, India", dates: ["2026-09-14", "2027-09-04"] },
+    { id: "onam", name: "Onam", region: "Kerala, India", dates: ["2026-08-26", "2027-09-12"] },
+    { id: "durga-puja", name: "Durga Puja", region: "West Bengal, India", dates: ["2026-10-17", "2027-10-06"] },
+    { id: "oktoberfest", name: "Oktoberfest", region: "Germany (Munich)", dates: ["2026-09-19", "2027-09-18"] },
+    { id: "diwali", name: "Diwali", region: "India", dates: ["2026-11-08", "2027-10-29"] },
+    { id: "halloween", name: "Halloween", region: "United States / worldwide", dates: ["2026-10-31", "2027-10-31"] },
+    { id: "thanksgiving", name: "Thanksgiving", region: "United States", dates: ["2026-11-26", "2027-11-25"] },
+    { id: "hornbill", name: "Hornbill Festival", region: "Nagaland, India", dates: ["2026-12-01", "2027-12-01"] },
+    { id: "christmas", name: "Christmas", region: "Worldwide", dates: ["2026-12-25", "2027-12-25"] },
   ];
 
   function $(selector, root) {

@@ -55,6 +55,8 @@ class TestDefaultsAndShape(unittest.TestCase):
                 "failing_ci_repos": 0,
                 "hour_ist": 0,
                 "month": 12,
+                "day_of_month": 0,
+                "year": 0,
                 "username": "",
             },
         )
@@ -64,8 +66,8 @@ class TestDefaultsAndShape(unittest.TestCase):
             set(compute_state(activity())),
             {
                 "label", "energy", "whale_speed", "koi_count", "koi_gather",
-                "bubble_density", "palette", "season", "storm", "metrics",
-                "simulated",
+                "bubble_density", "palette", "season", "festival",
+                "festival_window", "storm", "metrics", "simulated",
             },
         )
 
@@ -175,9 +177,11 @@ class TestPaletteAndSeason(unittest.TestCase):
                 )
 
     def test_season_india_mapping_all_months(self):
+        # Five real seasons (contract amendment): spring Mar-Apr is real,
+        # summer narrows to May-Jun.
         expected = {
-            1: "winter", 2: "winter", 3: "summer", 4: "summer",
-            5: "summer", 6: "monsoon", 7: "monsoon", 8: "monsoon",
+            1: "winter", 2: "winter", 3: "spring", 4: "spring",
+            5: "summer", 6: "summer", 7: "monsoon", 8: "monsoon",
             9: "monsoon", 10: "autumn", 11: "autumn", 12: "winter",
         }
         for month, season in expected.items():
@@ -186,11 +190,103 @@ class TestPaletteAndSeason(unittest.TestCase):
                     compute_state(activity(month=month))["season"], season
                 )
 
-    def test_spring_never_used(self):
+    def test_all_five_seasons_used(self):
         seasons = {
             compute_state(activity(month=m))["season"] for m in range(1, 13)
         }
-        self.assertNotIn("spring", seasons)
+        self.assertEqual(
+            seasons, {"winter", "spring", "summer", "monsoon", "autumn"}
+        )
+
+
+class TestFestivalInState(unittest.TestCase):
+    def test_diwali_active_on_the_day(self):
+        state = compute_state(activity(month=10, day_of_month=20, year=2025))
+        self.assertEqual(state["festival"]["id"], "diwali")
+        self.assertEqual(state["festival"]["particle"], "diyas")
+        self.assertEqual(state["festival"]["date"], "2025-10-20")
+        self.assertEqual(state["festival"]["year"], 2025)
+        # Festival overrides the season for render, but state carries both.
+        self.assertEqual(state["season"], "autumn")
+        self.assertEqual(
+            state["festival_window"],
+            {"start": "2025-10-18", "end": "2025-10-22"},
+        )
+
+    def test_festival_window_boundaries(self):
+        # +/-2 days around Diwali 2025-10-20.
+        for day in (18, 19, 20, 21, 22):
+            with self.subTest(day=day):
+                state = compute_state(
+                    activity(month=10, day_of_month=day, year=2025)
+                )
+                self.assertEqual(state["festival"]["id"], "diwali")
+        for day in (17, 23):
+            with self.subTest(day=day):
+                state = compute_state(
+                    activity(month=10, day_of_month=day, year=2025)
+                )
+                self.assertIsNone(state["festival"])
+                self.assertIsNone(state["festival_window"])
+
+    def test_multi_day_festival_window_spans_range(self):
+        # Durga Puja 2025 runs Sep 28-Oct 2; window is start-2 .. end+2.
+        state = compute_state(activity(month=9, day_of_month=28, year=2025))
+        self.assertEqual(state["festival"]["id"], "durga-puja")
+        self.assertEqual(
+            state["festival_window"],
+            {"start": "2025-09-26", "end": "2025-10-04"},
+        )
+        state = compute_state(activity(month=10, day_of_month=2, year=2025))
+        self.assertEqual(state["festival"]["id"], "durga-puja")
+        # Oct 4 is window-only for Durga Puja but in-range for
+        # Oktoberfest (Sep 20-Oct 5): in-range beats window-only.
+        state = compute_state(activity(month=10, day_of_month=4, year=2025))
+        self.assertEqual(state["festival"]["id"], "oktoberfest")
+        state = compute_state(activity(month=10, day_of_month=8, year=2025))
+        self.assertIsNone(state["festival"])
+
+    def test_no_day_or_no_year_means_no_festival(self):
+        self.assertIsNone(compute_state(activity(month=10))["festival"])
+        self.assertIsNone(
+            compute_state(activity(month=10, day_of_month=20))["festival"]
+        )
+        self.assertIsNone(
+            compute_state(activity(month=10, year=2025))["festival"]
+        )
+        self.assertIsNone(
+            compute_state(activity(month=10, day_of_month=20, year=1999))[
+                "festival"
+            ]
+        )
+
+    def test_day_alias_and_metrics_echo(self):
+        state = compute_state(activity(month=3, day=14, year=2025))
+        self.assertEqual(state["festival"]["id"], "holi")
+        self.assertEqual(state["metrics"]["day_of_month"], 14)
+        self.assertEqual(state["metrics"]["year"], 2025)
+        state = compute_state(
+            activity(month=3, day_of_month=14, year=2025)
+        )
+        self.assertEqual(state["festival"]["id"], "holi")
+
+    def test_invalid_day_is_not_a_festival(self):
+        for day in (0, 32, -5):
+            with self.subTest(day=day):
+                state = compute_state(
+                    activity(month=10, day_of_month=day, year=2025)
+                )
+                self.assertIsNone(state["festival"])
+                self.assertEqual(state["metrics"]["day_of_month"], 0)
+
+    def test_festival_does_not_change_other_keys(self):
+        plain = compute_state(activity(month=10))
+        festive = compute_state(activity(month=10, day_of_month=20, year=2025))
+        for key in (
+            "label", "energy", "whale_speed", "koi_count", "koi_gather",
+            "bubble_density", "palette", "season", "storm", "simulated",
+        ):
+            self.assertEqual(plain[key], festive[key], key)
 
 
 class TestPresetsAndDeterminism(unittest.TestCase):
@@ -354,6 +450,8 @@ class TestFetchActivityMocked(unittest.TestCase):
                 "failing_ci_repos": 1,
                 "hour_ist": 1,
                 "month": 12,
+                "day_of_month": 13,
+                "year": 2026,
                 "username": "GeltraxGT",
                 "simulated": False,
             },

@@ -19,11 +19,11 @@ With no source flag, ``generate`` fetches real activity (same as
 Preview overrides (``--season``, ``--festival``, ``--date``) only change
 the season/festival presentation of the generated state; they never
 touch the activity numbers, and they never change ``simulated``. The
-festival table lives in ``FESTIVALS`` below (anchor dates for 2026-27,
-checked against published Indian festival calendars; lunar dates can
-shift by a day with moon sighting — see README). ``--date`` is read as
-an IST calendar date: its month sets the season and, within two days
-either side of a festival anchor, the festival too. An explicit
+festival table is canonical in ``living/festivals.json`` (2025-2027,
+lunar dates looked up, never computed — see README); this module reads
+it through ``living.festivals`` and keeps no separate table. ``--date``
+is read as an IST calendar date: its month sets the season and, within
+the festival's +/-2-day window, the festival too. An explicit
 ``--festival`` wins over a ``--date`` festival, and an explicit
 ``--season`` wins over both; a festival otherwise sets the season from
 its own anchor date, so a festival preview always shows in-season.
@@ -55,103 +55,85 @@ DEFAULT_USERNAME = "GeltraxGT"
 DEFAULT_OUT = "assets/living.svg"
 DEFAULT_STATE_OUT = "assets/state.json"
 
-# Five preview seasons. living.state itself maps months to four India
-# seasons and never returns "spring" (CONTRACT.md); the CLI preview
-# mapping below splits March-April out as spring so the demo can show
-# all five, and --season always overrides whatever state computed.
+# Five seasons, matching living.state's month mapping exactly
+# (12-2 winter, 3-4 spring, 5-6 summer, 7-9 monsoon, 10-11 autumn).
 SEASONS = ("winter", "spring", "summer", "monsoon", "autumn")
 _SEASON_BY_MONTH = {
     12: "winter", 1: "winter", 2: "winter",
     3: "spring", 4: "spring",
-    5: "summer",
-    6: "monsoon", 7: "monsoon", 8: "monsoon", 9: "monsoon",
+    5: "summer", 6: "summer",
+    7: "monsoon", 8: "monsoon", 9: "monsoon",
     10: "autumn", 11: "autumn",
 }
 
-# Days either side of a festival anchor date during which the festival
+# Days either side of a festival's dates during which the festival
 # is the active theme (and overrides the season). The window is
 # deliberate: lunar/regional dates can be a day out, and multi-day
 # festivals (Diwali, Durga Puja) span several days around the anchor.
+# The canonical window lives in living.festivals (WINDOW_DAYS); this
+# copy is only the CLI's own fallback wording — the lookup below
+# delegates to living.festivals.active_festival, so the two agree.
 FESTIVAL_WINDOW_DAYS = 2
 
-# Festival table for CLI previews and the web demo (web/demo.js mirrors
-# this table by hand; if either changes, update the other and note it in
-# README). Anchor dates are the main day of each festival, verified
-# against published Indian festival calendars for 2026-27:
-# Diwali 2026-11-08 / 2027-10-29, Holi 2026-03-04 / 2027-03-22,
-# Eid al-Fitr 2026-03-20 / 2027-03-10 (moon-sighting dependent),
-# Onam 2026-08-26 / 2027-09-12, Raksha Bandhan 2026-08-28 /
-# 2027-08-17, Janmashtami 2026-09-04 / 2027-08-25, Durga Puja
-# (Maha Ashtami) 2026-10-19 / 2027-10-07, Makar Sankranti
-# 2026/2027-01-14, Christmas 25 Dec every year. Only 2026-27 are
-# listed: lunar festivals drift ~11 days a year, so older/newer years
-# need new anchor dates rather than arithmetic. "date" in generated
-# state is the anchor date, not the --date that matched it.
-FESTIVALS: tuple[dict, ...] = (
-    {
-        "id": "makar-sankranti",
-        "name": "Makar Sankranti",
-        "region": "Pan-India",
-        "aliases": ("pongal",),
-        "dates": ("2026-01-14", "2027-01-14"),
-    },
-    {
-        "id": "holi",
-        "name": "Holi",
-        "region": "Pan-India",
-        "aliases": (),
-        "dates": ("2026-03-04", "2027-03-22"),
-    },
-    {
-        "id": "eid-al-fitr",
-        "name": "Eid al-Fitr",
-        "region": "Pan-India",
-        "aliases": ("eid", "id-ul-fitr", "ramzan-id"),
-        "dates": ("2026-03-20", "2027-03-10"),
-    },
-    {
-        "id": "onam",
-        "name": "Onam",
-        "region": "Kerala",
-        "aliases": (),
-        "dates": ("2026-08-26", "2027-09-12"),
-    },
-    {
-        "id": "raksha-bandhan",
-        "name": "Raksha Bandhan",
-        "region": "North India",
-        "aliases": ("rakhi",),
-        "dates": ("2026-08-28", "2027-08-17"),
-    },
-    {
-        "id": "janmashtami",
-        "name": "Janmashtami",
-        "region": "Pan-India",
-        "aliases": ("krishna-janmashtami",),
-        "dates": ("2026-09-04", "2027-08-25"),
-    },
-    {
-        "id": "durga-puja",
-        "name": "Durga Puja",
-        "region": "West Bengal",
-        "aliases": ("durga-ashtami",),
-        "dates": ("2026-10-19", "2027-10-07"),
-    },
-    {
-        "id": "diwali",
-        "name": "Diwali",
-        "region": "Pan-India",
-        "aliases": ("deepavali", "deepawali"),
-        "dates": ("2026-11-08", "2027-10-29"),
-    },
-    {
-        "id": "christmas",
-        "name": "Christmas",
-        "region": "Pan-India",
-        "aliases": (),
-        "dates": ("2026-12-25", "2027-12-25"),
-    },
-)
+# Festival table: canonical, from living/festivals.json via
+# living.festivals.load_festivals() — this module keeps NO separate
+# table (an earlier slice-C draft hand-mirrored 9 festivals for
+# 2026-27 only, with Holi 2026 a day late; that table is gone).
+# FESTIVALS is built lazily on first use so --help/usage errors work
+# even before the festivals module exists and so tests can substitute
+# fakes via sys.modules. Each entry keeps the canonical fields
+# (id, name, region, colours, particle, blurb, approximate) plus
+# "dates" (list of start-date ISO strings, all years, sorted) and
+# "aliases" (extra --festival spellings; "pongal" is its own festival
+# in the canonical table, not an alias of Makar Sankranti).
+_ALIASES: dict[str, tuple[str, ...]] = {
+    "diwali": ("deepavali", "deepawali"),
+    "eid-al-fitr": ("eid", "id-ul-fitr", "ramzan-id"),
+    "janmashtami": ("krishna-janmashtami",),
+    "durga-puja": ("durga-ashtami",),
+}
+
+_FESTIVALS_CACHE: Optional[tuple[dict, ...]] = None
+
+
+def _canonical_festivals() -> tuple[dict, ...]:
+    """Canonical festival entries, converted to CLI shape (cached)."""
+    global _FESTIVALS_CACHE
+    if _FESTIVALS_CACHE is None:
+        festivals_module = _load_module("festivals")
+        entries = festivals_module.load_festivals()
+        converted = []
+        for entry in entries:
+            starts = []
+            for value in entry["dates"].values():
+                if isinstance(value, str):
+                    starts.append(value)
+                else:
+                    starts.append(value["start"])
+            converted.append(
+                {
+                    "id": entry["id"],
+                    "name": entry["name"],
+                    "region": entry["region"],
+                    "aliases": list(_ALIASES.get(entry["id"], ())),
+                    "dates": sorted(starts),
+                    "colours": list(entry["colours"]),
+                    "particle": entry["particle"],
+                    "blurb": entry.get("blurb", ""),
+                    "approximate": bool(entry.get("approximate", False)),
+                }
+            )
+        _FESTIVALS_CACHE = tuple(converted)
+    return _FESTIVALS_CACHE
+
+
+# Backwards-compatible module attribute: the canonical table, built
+# lazily — accessing it imports living.festivals, so keep it a
+# property-like indirection via __getattr__ (Python 3.7+).
+def __getattr__(name: str) -> Any:
+    if name == "FESTIVALS":
+        return _canonical_festivals()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # GitHub usernames: alphanumeric or single hyphens, max 39 chars,
 # never starting or ending with a hyphen.
@@ -166,6 +148,9 @@ _NUMERIC_ACTIVITY_KEYS = (
     "failing_ci_repos",
     "hour_ist",
     "month",
+    "day_of_month",
+    "day",
+    "year",
 )
 
 
@@ -369,11 +354,11 @@ def _normalise_festival_token(text: str) -> str:
 def _resolve_festival(query: str) -> dict:
     """Resolve a --festival id, name or alias to its FESTIVALS entry."""
     wanted = _normalise_festival_token(query)
-    for festival in FESTIVALS:
+    for festival in _canonical_festivals():
         candidates = [festival["id"], festival["name"], *festival["aliases"]]
         if any(_normalise_festival_token(c) == wanted for c in candidates):
             return festival
-    known = ", ".join(f["id"] for f in FESTIVALS)
+    known = ", ".join(f["id"] for f in _canonical_festivals())
     raise _InputError(f"unknown festival {query!r} (known: {known})")
 
 
@@ -386,34 +371,64 @@ def _festival_anchors(festival: dict) -> list[datetime.date]:
 def _festival_anchor(
     festival: dict, near: Optional[datetime.date] = None
 ) -> datetime.date:
-    """Anchor date for a festival: nearest to ``near``, else the first."""
+    """Anchor date for a festival: nearest to ``near``.
+
+    With no ``near`` date, the anchor nearest to today — an explicit
+    --festival with no --date previews the closest occurrence, so
+    --festival diwali in December 2026 anchors 2026-11-08, not the
+    2025 anchor the table also carries.
+    """
     anchors = sorted(_festival_anchors(festival))
     if near is None:
-        return anchors[0]
+        near = datetime.date.today()
     return min(anchors, key=lambda anchor: abs((anchor - near).days))
 
 
 def _festival_on_date(
     day: datetime.date,
 ) -> Optional[tuple[dict, datetime.date]]:
-    """Festival whose anchor is within FESTIVAL_WINDOW_DAYS of ``day``.
+    """Festival active on ``day``, per the canonical lookup.
 
-    Windows can overlap (Onam 2026-08-26 and Raksha Bandhan 2026-08-28
-    are two days apart), so the nearest anchor wins; an exact tie goes
-    to the earlier anchor, then to table order.
+    Delegates to living.festivals.active_festival, so precedence is
+    the canonical one: a festival whose date range contains the day
+    beats one that only reaches it through the +/-2-day window; ties
+    fall to table order (India-first). Returns (cli-shaped entry,
+    anchor start date), or None. "date" in the returned entry is the
+    range start, not the --date that matched it.
     """
-    best: Optional[tuple[int, datetime.date, int, dict, datetime.date]] = None
-    for order, festival in enumerate(FESTIVALS):
-        for anchor in _festival_anchors(festival):
-            distance = abs((day - anchor).days)
-            if distance > FESTIVAL_WINDOW_DAYS:
-                continue
-            key = (distance, anchor, order)
-            if best is None or key < best[:3]:
-                best = (*key, festival, anchor)
-    if best is None:
+    festivals_module = _load_module("festivals")
+    entry, _window = festivals_module.active_festival(
+        day.year, day.month, day.day
+    )
+    if entry is None:
         return None
-    return best[3], best[4]
+    cli_entry = _entry_to_cli(entry)
+    return cli_entry, datetime.date.fromisoformat(entry["date"])
+
+
+def _entry_to_cli(entry: dict) -> dict:
+    """Convert a canonical (possibly resolved) entry to CLI shape."""
+    starts = []
+    dates = entry.get("dates", {})
+    if isinstance(dates, dict):
+        for value in dates.values():
+            starts.append(value if isinstance(value, str) else value["start"])
+    elif isinstance(entry.get("date"), str):
+        starts.append(entry["date"])
+    return {
+        "id": entry["id"],
+        "name": entry["name"],
+        "region": entry["region"],
+        "aliases": list(_ALIASES.get(entry["id"], ())),
+        "dates": sorted(starts),
+        "colours": list(entry.get("colours") or []),
+        "particle": entry.get("particle"),
+        "blurb": entry.get("blurb", ""),
+        "approximate": bool(entry.get("approximate", False)),
+        "date": entry.get("date"),
+        "end": entry.get("end"),
+        "year": entry.get("year"),
+    }
 
 
 def _write_outputs(out_path: Path, svg: str, state_path: Path, state_text: str) -> None:
@@ -493,39 +508,57 @@ def _generate(args: argparse.Namespace) -> int:
         # whatever the upstream dict claimed.
         state["simulated"] = simulated
 
-    # Preview overrides, applied after compute_state so they work whether
-    # or not living.state knows about festivals or spring: state.py may
-    # return four seasons and no festival key, and the CLI still previews
-    # all five seasons and every festival in FESTIVALS. Precedence:
+    # Preview overrides, applied after compute_state. Precedence:
     # explicit --season beats the festival's season beats the --date
     # season; explicit --festival beats the --date festival. Overrides
     # change presentation only — never activity, never "simulated".
+    # The festival written into state is the full canonical entry
+    # (id/name/region/colours/particle/date/end/year), the same shape
+    # living.state writes, so the renderer draws its colours and
+    # particles. A --date with no festival on it clears any festival
+    # compute_state carried, so the preview shows the date, not stale
+    # data from the snapshot.
     date_festival = (
         _festival_on_date(preview_date) if preview_date is not None else None
     )
-    festival = festival_arg or (date_festival[0] if date_festival else None)
+    festival_entry: Optional[dict] = None
     anchor: Optional[datetime.date] = None
-    if festival is not None:
-        # Nearest anchor to the preview date, else the first listed
-        # anchor; a --festival outside its window still previews that
-        # festival, anchored at its nearest date to the preview date.
-        anchor = _festival_anchor(festival, near=preview_date)
+    if festival_arg is not None:
+        # Nearest anchor to the preview date, else nearest to today;
+        # a --festival outside its window still previews that festival.
+        # Resolve the REQUESTED entry for the anchor year — never via
+        # active_festival, whose overlap precedence would swap a
+        # same-day festival for its table-order neighbour (Bihu for
+        # Baisakhi on 14 Apr).
+        anchor = _festival_anchor(festival_arg, near=preview_date)
+        festivals_module = _load_module("festivals")
+        raw_entries = festivals_module.load_festivals()
+        raw = next(e for e in raw_entries if e["id"] == festival_arg["id"])
+        start, end = festivals_module._resolve(raw, anchor.year)
+        resolved = dict(raw)
+        resolved["year"] = anchor.year
+        resolved["date"] = start.isoformat()
+        resolved["end"] = end.isoformat()
+        resolved["dates"] = {str(anchor.year): raw["dates"][str(anchor.year)]}
+        festival_entry = _entry_to_cli(resolved)
+    elif date_festival is not None:
+        festival_entry, anchor = date_festival
+    if preview_date is not None and festival_entry is None:
+        state.pop("festival", None)
+        state.pop("festival_window", None)
     season: Optional[str] = None
     if args.season is not None:
         season = args.season
-    elif festival is not None and anchor is not None:
+    elif festival_entry is not None and anchor is not None:
         season = _season_for_month(anchor.month)
     elif preview_date is not None:
         season = _season_for_month(preview_date.month)
     if season is not None:
         state["season"] = season
-    if festival is not None and anchor is not None:
-        state["festival"] = {
-            "id": festival["id"],
-            "name": festival["name"],
-            "region": festival["region"],
-            "date": anchor.isoformat(),
-        }
+    if festival_entry is not None and anchor is not None:
+        festival_entry = dict(festival_entry)
+        festival_entry["date"] = anchor.isoformat()
+        state["festival"] = festival_entry
 
     render_module = _load_module("render")
     try:
@@ -549,8 +582,8 @@ def _generate(args: argparse.Namespace) -> int:
     overrides = []
     if season is not None:
         overrides.append(f"season {season}")
-    if festival is not None:
-        overrides.append(f"festival {festival['name']}")
+    if festival_entry is not None:
+        overrides.append(f"festival {festival_entry['name']}")
     suffix = (
         f" [preview overrides: {', '.join(overrides)}]" if overrides else ""
     )

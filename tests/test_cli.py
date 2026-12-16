@@ -403,8 +403,8 @@ class TestSeasonFestival(CliTestCase):
 
     The fakes' compute_state always returns season "winter" and no
     festival key, which is exactly the defensive case: the CLI must
-    still produce the requested season/festival (as it must against the
-    real living.state, which knows four seasons and no festivals).
+    still produce the requested season/festival (as it must against
+    the real living.state, which knows five seasons and festivals).
     """
 
     def test_season_override_sets_state_season(self):
@@ -446,7 +446,7 @@ class TestSeasonFestival(CliTestCase):
         state = self.read_state()
         self.assertEqual(state["festival"]["id"], "diwali")
         self.assertEqual(state["festival"]["name"], "Diwali")
-        self.assertEqual(state["festival"]["region"], "Pan-India")
+        self.assertEqual(state["festival"]["region"], "India")
         self.assertEqual(state["festival"]["date"], "2026-11-08")
         # Diwali's anchor is in November, so the season follows it.
         self.assertEqual(state["season"], "autumn")
@@ -471,6 +471,42 @@ class TestSeasonFestival(CliTestCase):
         self.assertFalse(self.out.exists())
         self.assertEqual(self.calls["fetch_activity"], [])
 
+    def test_festivals_are_the_canonical_twenty(self):
+        # The CLI keeps no separate table: FESTIVALS is the canonical
+        # living/festivals.json table (20 entries, 2025-2027), so a
+        # date fix in the JSON fixes the CLI, the state and the demo.
+        from living.cli import FESTIVALS
+        from living.festivals import load_festivals
+
+        self.assertEqual(len(FESTIVALS), 20)
+        self.assertEqual(
+            [f["id"] for f in FESTIVALS],
+            [f["id"] for f in load_festivals()],
+        )
+        ids = {f["id"] for f in FESTIVALS}
+        for expected in (
+            "pongal", "sakura", "baisakhi", "bihu", "hornbill",
+            "lunar-new-year", "carnival", "oktoberfest",
+        ):
+            self.assertIn(expected, ids)
+        # Slice C's hand-mirrored 9-festival draft is gone: no
+        # Raksha Bandhan, no separate Makar Sankranti entry.
+        self.assertNotIn("raksha-bandhan", ids)
+        self.assertNotIn("makar-sankranti", ids)
+
+    def test_explicit_festival_keeps_same_day_neighbour(self):
+        # Baisakhi and Rongali Bihu share 14 Apr; an explicit
+        # --festival bihu must stay Bihu, not swap to the
+        # table-order winner a date lookup would return.
+        code, _, _ = self.run_cli(
+            *self.generate_args("--preset", "busy", "--festival", "bihu")
+        )
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        self.assertEqual(state["festival"]["id"], "bihu")
+        self.assertEqual(state["festival"]["name"], "Rongali Bihu")
+        self.assertEqual(state["season"], "spring")
+
     def test_festival_never_fetches(self):
         code, _, _ = self.run_cli(
             *self.generate_args("--preset", "calm", "--festival", "holi")
@@ -490,8 +526,10 @@ class TestSeasonFestival(CliTestCase):
         self.assertEqual(state["season"], "winter")
 
     def test_date_sets_season_and_metrics_month(self):
+        # 2026-04-20: spring, and no festival (Sakura ends 10 Apr,
+        # Baisakhi/Songkran windows end 16/17 Apr).
         code, _, _ = self.run_cli(
-            *self.generate_args("--preset", "busy", "--date", "2026-04-10")
+            *self.generate_args("--preset", "busy", "--date", "2026-04-20")
         )
         self.assertEqual(code, 0)
         state = self.read_state()
@@ -522,14 +560,27 @@ class TestSeasonFestival(CliTestCase):
         self.assertNotIn("festival", state)
         self.assertEqual(state["season"], "autumn")
 
-    def test_overlapping_festival_windows_pick_nearest_anchor(self):
-        # Onam (2026-08-26) and Raksha Bandhan (2026-08-28) windows
-        # overlap; the nearest anchor wins, an exact tie the earlier one.
+    def test_overlapping_festival_windows_canonical_precedence(self):
+        # Canonical precedence (living.festivals.active_festival): a
+        # festival whose date range contains the day beats one that
+        # only reaches it through the +/-2-day window; ties fall to
+        # table order (India-first).
         cases = (
-            ("2026-08-26", "onam"),
-            ("2026-08-27", "onam"),  # one day from each: earlier anchor
-            ("2026-08-28", "raksha-bandhan"),
-            ("2026-08-30", "raksha-bandhan"),
+            # Baisakhi and Rongali Bihu share 14 Apr 2026; table
+            # order (Baisakhi first) wins.
+            ("2026-04-14", "baisakhi"),
+            # 15 Apr: Songkran (13-15 Apr) is in range, which beats
+            # Baisakhi/Bihu reaching only through their window.
+            ("2026-04-15", "songkran"),
+            # Lunar New Year (17 Feb) and Carnival (13-17 Feb) are
+            # both in range on 17 Feb; Lunar New Year is earlier in
+            # the table.
+            ("2026-02-17", "lunar-new-year"),
+            # Durga Puja (17-20 Oct) in range beats Oktoberfest's
+            # window (ends 4 Oct + 2 days) — and on 22 Oct only the
+            # Puja window still reaches.
+            ("2026-10-19", "durga-puja"),
+            ("2026-10-22", "durga-puja"),
         )
         for date, festival_id in cases:
             with self.subTest(date=date):
@@ -543,9 +594,12 @@ class TestSeasonFestival(CliTestCase):
 
     def test_date_holi_and_2027_diwali(self):
         cases = (
+            # Canonical Holi 2026 is 3 Mar; 4 Mar is inside its window.
             ("2026-03-04", "holi", "spring"),
             ("2027-10-29", "diwali", "autumn"),
-            ("2026-01-14", "makar-sankranti", "winter"),
+            # The canonical table has Pongal (Tamil Nadu), not a
+            # separate Makar Sankranti entry, on 14 Jan.
+            ("2026-01-14", "pongal", "winter"),
             ("2026-12-25", "christmas", "winter"),
         )
         for date, festival_id, season in cases:
