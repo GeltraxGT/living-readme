@@ -21,7 +21,9 @@ Keys: `label` (calm|active|busy|storm), `energy` 0..1, `whale_speed`
 (seconds per crossing, lower=faster), `koi_count` int, `koi_gather` 0..1,
 `bubble_density` 0..1, `palette` (dawn|day|dusk|night), `season`
 (winter|spring|summer|monsoon|autumn — India-aware), `storm` bool,
-`metrics` (echo of inputs), `simulated` bool.
+`festival` (optional; `{id, name, region, date}` anchor date, set by
+the CLI preview layer only — see below), `metrics` (echo of inputs),
+`simulated` bool.
 Rules: energy from commits_7d (0→0.15 floor, saturates ~60); koi gather
 from merged_prs_7d; bubbles from contributions_7d; storm iff
 failing_ci_repos>0 (label storm overrides); palette from hour_ist
@@ -54,14 +56,50 @@ raise; never fabricate. Token from env GITHUB_TOKEN if present.
 ## CLI (python -m living)
 - `generate [--out assets/living.svg] [--state-out assets/state.json]
   [--data snapshot.json | --preset calm|busy|storm|night | --fetch]
-  [--username GeltraxGT]`
+  [--username GeltraxGT]
+  [--season winter|spring|summer|monsoon|autumn]
+  [--festival <id-or-name>] [--date YYYY-MM-DD]`
 - Exit 0 ok, 2 usage/input error, 1 runtime failure.
 - Preset generation writes simulated:true into state.json.
+
+## Seasons & festivals (slice C, CLI + demo preview layer)
+- `living.state` keeps the four-season month mapping (12-2 winter,
+  3-5 summer, 6-9 monsoon, 10-11 autumn) and no festival key. The CLI
+  preview layer adds, after `compute_state` and without touching
+  `state.py`/`render.py`: five seasons, a festival table, and
+  `state["festival"] = {id, name, region, date}`.
+- CLI preview season from a month: 12-2 winter, 3-4 spring, 5 summer,
+  6-9 monsoon, 10-11 autumn. Spring is preview-only; the live panel
+  never shows it from real data.
+- Festival table (`living/cli.py` `FESTIVALS`, mirrored by hand in
+  `web/demo.js` — update both together): 9 festivals, anchor dates for
+  2026-27 only (lunar drift; moon-sighted dates can move a day).
+  A festival is active within ±2 days of its anchor; overlapping
+  windows resolve to the nearest anchor, ties to the earlier anchor.
+  A festival overrides the season; precedence is explicit `--season` >
+  festival's season > `--date` season, explicit `--festival` >
+  `--date` festival.
+- `--date` is an IST calendar date (strict YYYY-MM-DD): its month is
+  written into the activity (so `metrics.month` follows the preview
+  date) and sets season/festival. Overrides change presentation only —
+  never activity numbers, never `simulated`. Bad `--date`/`--festival`
+  fails (exit 2) before any fetch.
+- Preview assets: `assets/seasons/<season>.svg` (5) and
+  `assets/festivals/<id>.svg` (9), each generated from the busy preset
+  with `--date` on a representative/anchor date, `simulated: true`.
+  The renderer tints by season only; no festival motifs are drawn.
 
 ## Demo (web/)
 Static, no external resources. Shows real current panel
 (../assets/living.svg + state.json readout) and preset previews
 (../assets/presets/<name>.svg) clearly labelled "simulated preview".
+The state readout shows season and, when present, festival
+(name/region/date) rows, and tolerates state with neither.
+A "Seasons & festivals" section offers a 5-season selector and a
+festival selector (data table mirrors `living/cli.py` FESTIVALS) that
+load ../assets/seasons/<season>.svg / ../assets/festivals/<id>.svg,
+each labelled "simulated preview"; a missing file gets an honest
+"preview not generated yet" error state, never a blank box.
 Loading state first, never blank. Keyboard accessible.
 
 ## Refresh workflow

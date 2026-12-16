@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Living README: a pixel ocean panel — whale, koi, bubbles, palette, storm — that reacts to real GitHub activity.">
 <title>Living README — a panel that reacts to real GitHub activity</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 fill=%27%230b3550%27/%3E%3Crect x=%272%27 y=%277%27 width=%279%27 height=%274%27 fill=%27%238fb6c9%27/%3E%3Crect x=%2711%27 y=%276%27 width=%273%27 height=%272%27 fill=%27%23f59e42%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="demo.css">
 <script src="demo.js" defer></script>
 </head>
@@ -20,7 +21,8 @@
     speeds up; merge pull requests and the koi gather; break CI and a
     storm rolls in. The panel below is generated from live data and
     refreshed every six hours. The four previews further down are
-    <strong>simulated</strong>, and labelled as such.
+    <strong>simulated</strong>, and labelled as such, as are the
+    season and festival previews in the seasons section.
   </p>
   <p class="status" id="status" role="status" aria-live="polite">
     <span class="status-dot" aria-hidden="true"></span>
@@ -193,6 +195,71 @@
     </div>
   </section>
 
+  <section class="panel-section" aria-labelledby="seasons-heading">
+    <div class="section-head">
+      <h2 id="seasons-heading">Seasons &amp; festivals</h2>
+      <span class="badge badge-simulated">Simulated preview</span>
+    </div>
+    <p class="section-note">
+      Pick a season or a festival to preview the ocean in that tint.
+      Every panel here is a <strong>simulated preview</strong> — the same
+      busy week of made-up activity, generated with
+      <code>python -m living generate --preset busy --date …</code> — so
+      only the season tint changes. A festival overrides the season for
+      two days either side of its day; festival dates follow the lunar
+      calendar and can be a day out (see the note below the preview).
+    </p>
+
+    <div class="season-controls">
+      <div class="season-group" role="group" aria-label="Season">
+        <span class="control-label" id="season-label">Season</span>
+        <button type="button" class="season-btn" data-season="winter" aria-pressed="false">Winter</button>
+        <button type="button" class="season-btn" data-season="spring" aria-pressed="false">Spring</button>
+        <button type="button" class="season-btn" data-season="summer" aria-pressed="false">Summer</button>
+        <button type="button" class="season-btn" data-season="monsoon" aria-pressed="false">Monsoon</button>
+        <button type="button" class="season-btn" data-season="autumn" aria-pressed="false">Autumn</button>
+      </div>
+      <div class="festival-group">
+        <label class="control-label" for="festival-select">Festival</label>
+        <select id="festival-select" class="festival-select">
+          <option value="">No festival — season only</option>
+        </select>
+      </div>
+    </div>
+
+    <figure class="stage-card seasons-card">
+      <div class="stage" id="seasons-stage">
+        <div class="loading" id="seasons-loading">
+          <span class="pixel-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span>Loading simulated preview…</span>
+        </div>
+        <img id="seasons-img" alt="" hidden>
+        <div class="asset-error" id="seasons-error" role="alert" hidden>
+          <h3>Preview not generated yet</h3>
+          <p id="seasons-error-text">
+            This season/festival preview SVG has not been generated yet.
+            Generate it with
+            <code>python -m living generate --preset busy --date …</code>
+            (see README) and reload.
+          </p>
+        </div>
+      </div>
+      <figcaption id="seasons-caption">
+        Simulated preview — busy week.
+      </figcaption>
+      <button type="button" class="enlarge" id="seasons-enlarge" disabled>View larger</button>
+    </figure>
+    <p class="section-note" id="seasons-note">
+      Festival dates are the main day in 2026 (Diwali 8 Nov, Holi 4 Mar,
+      Eid al-Fitr 20 Mar, Onam 26 Aug, Raksha Bandhan 28 Aug,
+      Janmashtami 4 Sep, Durga Puja 19 Oct, Makar Sankranti 14 Jan,
+      Christmas 25 Dec). Lunar festivals drift year to year and
+      moon-sighted dates can move by a day — the table is a preview aid,
+      not a calendar. Season only tints; rain means storm, never
+      decoration.
+    </p>
+  </section>
+
   <section class="panel-section" aria-labelledby="mapping-heading">
     <h2 id="mapping-heading">How activity becomes ocean</h2>
     <dl class="mapping">
@@ -218,7 +285,11 @@
       </div>
       <div>
         <dt>Month</dt>
-        <dd>Season tint, India-aware: winter, summer, monsoon, autumn. Season only tints; rain means storm, never decoration.</dd>
+        <dd>Season tint, India-aware: winter, spring, summer, monsoon, autumn. Season only tints; rain means storm, never decoration.</dd>
+      </div>
+      <div>
+        <dt>Festival</dt>
+        <dd>Within two days of a festival day the festival theme overrides the season. Dates are lunar and can be a day out — see the seasons section.</dd>
       </div>
     </dl>
     <p class="section-note">
@@ -280,6 +351,25 @@
         <img src="../assets/presets/night.svg" alt="Simulated preview of the night state.">
       </figure>
     </div>
+    <h3>Seasons &amp; festivals (JavaScript off)</h3>
+    <p>
+      Season and festival previews are also plain generated SVGs — one
+      busy week, different tints:
+    </p>
+    <div class="preset-grid">
+      <figure class="preset-card">
+        <h3>Winter <span class="badge badge-simulated">Simulated preview</span></h3>
+        <img src="../assets/seasons/winter.svg" alt="Simulated preview of a busy week in winter.">
+      </figure>
+      <figure class="preset-card">
+        <h3>Diwali <span class="badge badge-simulated">Simulated preview</span></h3>
+        <img src="../assets/festivals/diwali.svg" alt="Simulated preview of a busy week at Diwali.">
+      </figure>
+    </div>
+    <p>
+      All five seasons live under <code>assets/seasons/</code> and all
+      festivals under <code>assets/festivals/</code>.
+    </p>
   </section>
 </noscript>
 </body>
