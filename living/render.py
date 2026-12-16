@@ -13,8 +13,16 @@ Slice B (issue #2). Binding rules live in ``CONTRACT.md``; in short:
   seconds, the koi school has ``koi_count`` fish whose positions cluster
   as ``koi_gather`` rises, bubble/plankton counts come from
   ``bubble_density``, palette gradients follow ``palette``, ``season``
-  only tints the scene, and rain is storm-only (``storm`` also forces a
-  dark palette and a choppy surface).
+  drives its own particles and tint (winter snow, spring petals, summer
+  sun rays, monsoon drizzle, autumn leaves), and rain is storm-only
+  (``storm`` also forces a dark palette and a choppy surface). Monsoon
+  drizzle is a separate, lighter particle class from storm rain and is
+  never drawn during a storm; storm rain is never hidden by a festival.
+- ``festival`` (a dict with ``id``/``name``/``region``/``colours``/
+  ``particle``, or ``festival_name`` as a string fallback) shifts the
+  scene accent to the festival colours and adds festival particles
+  (diyas, fireworks, lanterns, petals, snow, confetti) on top of the
+  season particles.
 - Deterministic: identical state dicts produce byte-identical SVG. All
   pseudo-random placement is seeded from a hash of the normalised state;
   no clock or unseeded randomness is consulted.
@@ -32,6 +40,7 @@ import hashlib
 import json
 import math
 import random
+import re
 from xml.sax.saxutils import escape
 
 __all__ = ["render_svg"]
@@ -156,14 +165,22 @@ _PALETTES = {
     },
 }
 
-# Season only tints: a translucent overlay colour + opacity per season.
+# Season tints: a translucent overlay colour + opacity per season.
+# Spring is accepted here even though living/state.py currently never
+# returns it (Slice A is adding it); render stays defensive.
 _SEASON_TINTS = {
-    "winter": ("#bfe8ff", 0.10),
-    "spring": ("#a8d8a8", 0.08),
+    "winter": ("#bfe8ff", 0.12),
+    "spring": ("#f6c6d8", 0.08),
     "summer": ("#ffe29a", 0.07),
     "monsoon": ("#57c7a3", 0.10),
     "autumn": ("#e8a04c", 0.10),
 }
+
+# Festival particle kinds. A festival dict may name one in "particle";
+# anything unknown falls back to "confetti".
+_FESTIVAL_PARTICLES = ("diyas", "fireworks", "lanterns", "petals", "snow", "confetti")
+_FESTIVAL_DEFAULT_COLOURS = ("#ffd166", "#ef476f", "#06d6a0", "#118ab2")
+_HEX_COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 _LABELS = ("calm", "active", "busy", "storm")
 
@@ -222,6 +239,64 @@ def _bitmap_rects(bitmap, colours, pixel, css_class):
     return rects
 
 
+def _normalise_festival(state):
+    """Coerce ``festival``/``festival_name`` into a render-ready dict.
+
+    Accepts ``state["festival"]`` as a dict with ``id``/``name``/``region``/
+    ``colours``/``particle``, a bare string (treated as the name), or
+    nothing — in which case ``state["festival_name"]`` (string) is the
+    fallback. Returns ``None`` when no festival name is present, so a
+    missing festival never renders festival particles. Invalid colours
+    are dropped (defaults used when none survive); an unknown particle
+    kind falls back to ``"confetti"``.
+    """
+    raw = state.get("festival")
+    name = None
+    festival_id = ""
+    region = ""
+    colours = None
+    particle = None
+    if isinstance(raw, dict):
+        raw_name = raw.get("name")
+        if isinstance(raw_name, str) and raw_name.strip():
+            name = raw_name.strip()
+        raw_id = raw.get("id")
+        if isinstance(raw_id, str) and raw_id.strip():
+            festival_id = raw_id.strip()
+        raw_region = raw.get("region")
+        if isinstance(raw_region, str) and raw_region.strip():
+            region = raw_region.strip()
+        raw_colours = raw.get("colours")
+        if isinstance(raw_colours, (list, tuple)):
+            colours = [
+                colour.lower()
+                for colour in raw_colours
+                if isinstance(colour, str) and _HEX_COLOUR.match(colour.strip())
+            ] or None
+        raw_particle = raw.get("particle")
+        if isinstance(raw_particle, str) and raw_particle.strip():
+            particle = raw_particle.strip().lower()
+    elif isinstance(raw, str) and raw.strip():
+        name = raw.strip()
+    if name is None:
+        raw_name = state.get("festival_name")
+        if isinstance(raw_name, str) and raw_name.strip():
+            name = raw_name.strip()
+    if name is None:
+        return None
+    if not festival_id:
+        festival_id = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "festival"
+    if particle not in _FESTIVAL_PARTICLES:
+        particle = "confetti"
+    return {
+        "id": festival_id,
+        "name": name,
+        "region": region,
+        "colours": tuple(colours) if colours else _FESTIVAL_DEFAULT_COLOURS,
+        "particle": particle,
+    }
+
+
 def _normalise_state(state):
     """Coerce a possibly partial state dict into render-ready values."""
     if not isinstance(state, dict):
@@ -253,6 +328,7 @@ def _normalise_state(state):
         ),
         "palette": palette,
         "season": season,
+        "festival": _normalise_festival(state),
         "storm": storm,
         "metrics": metrics,
         "simulated": bool(state.get("simulated", False)),
@@ -284,13 +360,30 @@ _METRIC_PHRASES = (
 def _title_and_desc(state):
     simulated = state["simulated"]
     title = f"Living README — {state['label']} pixel ocean"
+    festival = state["festival"]
+    if festival is not None:
+        title += f" — {festival['name']}"
+        if festival["region"]:
+            title += f" ({festival['region']})"
     if simulated:
         title += " (simulated preview)"
 
     parts = [
         f"A pixel-art ocean panel in a {state['label']} state: "
-        f"{state['palette']} palette, {state['season']} season tint."
+        f"{state['palette']} palette, {state['season']} season."
     ]
+    if festival is not None:
+        festival_part = (
+            f"Festival: {festival['name']}"
+        )
+        if festival["region"]:
+            festival_part += f" ({festival['region']})"
+        festival_part += (
+            f" — {festival['particle']} in "
+            + ", ".join(festival["colours"])
+            + "."
+        )
+        parts.append(festival_part)
     if state["storm"]:
         parts.append(
             "Storm: dark sky, rain streaks and a choppy surface, "
@@ -596,17 +689,242 @@ def _rain(rng):
     return parts
 
 
+def _season_particles(state, palette, palette_name, rng):
+    """Season particles in the sky band (0..horizon), seeded by ``rng``.
+
+    Winter snowflakes, spring blossom petals, summer sun rays, monsoon
+    drizzle, autumn leaves. Monsoon drizzle uses class ``drizzle`` —
+    thinner, fewer and slower than storm ``rain`` — and is skipped
+    entirely while storming, so storm rain stays the only rain then.
+    """
+    season = state["season"]
+    storm = state["storm"]
+    parts = []
+    if season == "winter":
+        for _ in range(36):
+            x = rng.uniform(4, _CANVAS_W - 4)
+            y = rng.uniform(-14, -4)
+            size = rng.choice((2, 3, 3))
+            drift = rng.uniform(-18, 18)
+            dur = rng.uniform(7.0, 12.0)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<rect class="snowflake" x="{_fmt(x)}" y="{_fmt(y)}" '
+                f'width="{size}" height="{size}" fill="#ffffff" opacity="0.9">'
+                f'<animateTransform attributeName="transform" type="translate" '
+                f'values="0 0;{_fmt(drift)} {_HORIZON + 22}" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></rect>'
+            )
+    elif season == "spring":
+        for _ in range(24):
+            x = rng.uniform(4, _CANVAS_W - 4)
+            y = rng.uniform(-14, -4)
+            colour = rng.choice(("#f9a8c9", "#fbcfe8", "#ffffff", "#f472b6"))
+            drift = rng.uniform(-46, -12)
+            dur = rng.uniform(5.0, 9.0)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<rect class="petal" x="{_fmt(x)}" y="{_fmt(y)}" width="4" '
+                f'height="3" fill="{colour}" opacity="0.9">'
+                f'<animateTransform attributeName="transform" type="translate" '
+                f'values="0 0;{_fmt(drift)} {_HORIZON + 12}" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></rect>'
+            )
+    elif season == "summer":
+        orb_x = 748 if palette_name != "dawn" else 168
+        orb_y = palette["orb_y"]
+        for index in range(8):
+            angle = (index / 8) * 2 * math.pi
+            x1 = orb_x + 34 * math.cos(angle)
+            y1 = orb_y + 34 * math.sin(angle)
+            x2 = orb_x + 58 * math.cos(angle)
+            y2 = orb_y + 58 * math.sin(angle)
+            dur = rng.uniform(2.6, 4.2)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<line class="sun-ray" x1="{_fmt(x1)}" y1="{_fmt(y1)}" '
+                f'x2="{_fmt(x2)}" y2="{_fmt(y2)}" stroke="{palette["orb"]}" '
+                f'stroke-width="3" stroke-linecap="round" opacity="0.7">'
+                f'<animate attributeName="opacity" values="0.25;0.85;0.25" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></line>'
+            )
+    elif season == "monsoon":
+        if not storm:
+            for _ in range(28):
+                x = rng.uniform(-10, _CANVAS_W + 10)
+                y = rng.uniform(-140, -12)
+                length = rng.uniform(9, 15)
+                dur = rng.uniform(1.0, 1.6)
+                begin = -rng.uniform(0, dur)
+                parts.append(
+                    f'<line class="drizzle" x1="{_fmt(x)}" y1="{_fmt(y)}" '
+                    f'x2="{_fmt(x - 3)}" y2="{_fmt(y + length)}" '
+                    f'stroke="#bfe3ff" stroke-width="1" stroke-linecap="round" '
+                    f'opacity="0.35">'
+                    f'<animateTransform attributeName="transform" type="translate" '
+                    f'values="0 0;-8 {_HORIZON + 16}" dur="{_fmt(dur)}s" '
+                    f'begin="{_fmt(begin)}s" repeatCount="indefinite"/></line>'
+                )
+    elif season == "autumn":
+        for _ in range(24):
+            x = rng.uniform(4, _CANVAS_W - 4)
+            y = rng.uniform(-14, -4)
+            colour = rng.choice(("#e8a04c", "#d97706", "#c2410c", "#f5c04e"))
+            drift = rng.uniform(-40, -8)
+            dur = rng.uniform(5.0, 9.0)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<rect class="leaf" x="{_fmt(x)}" y="{_fmt(y)}" width="5" '
+                f'height="4" fill="{colour}" opacity="0.95">'
+                f'<animateTransform attributeName="transform" type="translate" '
+                f'values="0 0;{_fmt(drift)} {_HORIZON + 12}" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></rect>'
+            )
+    return parts
+
+
+def _festival_particles(festival, rng):
+    """Festival particles, drawn on top of (never instead of) the season.
+
+    Kinds: ``diyas`` (warm glowing dots along the seafloor),
+    ``fireworks`` (bursting star rects in the sky), ``lanterns``
+    (floating warm rects rising through the sky), ``petals`` (coloured
+    confetti dots), ``snow`` (white flakes) and ``confetti`` (coloured
+    falling rects). A festival never hides a storm: storm rain and the
+    choppy surface are rendered independently of this layer.
+    """
+    kind = festival["particle"]
+    colours = festival["colours"]
+    parts = []
+    if kind == "diyas":
+        for index in range(14):
+            x = 30 + index * 60 + rng.uniform(-14, 14)
+            y = _CANVAS_H - 30
+            colour = rng.choice(colours)
+            dur = rng.uniform(1.8, 3.4)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<g class="diya">'
+                f'<rect x="{_fmt(x)}" y="{_fmt(y + 4)}" width="8" height="5" '
+                f'fill="{colour}"/>'
+                f'<circle cx="{_fmt(x + 4)}" cy="{_fmt(y)}" r="3" '
+                f'fill="#ffd166" opacity="0.9">'
+                f'<animate attributeName="opacity" values="0.4;1;0.4" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></circle></g>'
+            )
+    elif kind == "fireworks":
+        for _ in range(4):
+            cx = rng.uniform(120, _CANVAS_W - 120)
+            cy = rng.uniform(30, 110)
+            colour = rng.choice(colours)
+            for spark in range(8):
+                angle = (spark / 8) * 2 * math.pi
+                dx = 34 * math.cos(angle)
+                dy = 34 * math.sin(angle)
+                dur = rng.uniform(1.4, 2.0)
+                begin = -rng.uniform(0, dur)
+                parts.append(
+                    f'<rect class="firework" x="{_fmt(cx)}" y="{_fmt(cy)}" '
+                    f'width="3" height="3" fill="{colour}">'
+                    f'<animateTransform attributeName="transform" type="translate" '
+                    f'values="0 0;{_fmt(dx)} {_fmt(dy)}" dur="{_fmt(dur)}s" '
+                    f'begin="{_fmt(begin)}s" repeatCount="indefinite"/>'
+                    f'<animate attributeName="opacity" values="0;1;0" '
+                    f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                    f'repeatCount="indefinite"/></rect>'
+                )
+    elif kind == "lanterns":
+        for _ in range(10):
+            x = rng.uniform(30, _CANVAS_W - 30)
+            y = rng.uniform(70, 140)
+            colour = rng.choice(colours)
+            rise = rng.uniform(28, 55)
+            dur = rng.uniform(6.0, 10.0)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<rect class="lantern" x="{_fmt(x)}" y="{_fmt(y)}" width="8" '
+                f'height="12" fill="{colour}" opacity="0.9">'
+                f'<animateTransform attributeName="transform" type="translate" '
+                f'values="0 0;0 {_fmt(-rise)}" dur="{_fmt(dur)}s" '
+                f'begin="{_fmt(begin)}s" repeatCount="indefinite"/>'
+                f'<animate attributeName="opacity" values="0.55;1;0.55" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></rect>'
+            )
+    elif kind == "petals":
+        for _ in range(30):
+            x = rng.uniform(4, _CANVAS_W - 4)
+            y = rng.uniform(-14, -4)
+            colour = rng.choice(colours)
+            drift = rng.uniform(-46, -12)
+            dur = rng.uniform(5.0, 9.0)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<rect class="festival-petal" x="{_fmt(x)}" y="{_fmt(y)}" '
+                f'width="4" height="4" fill="{colour}" opacity="0.9">'
+                f'<animateTransform attributeName="transform" type="translate" '
+                f'values="0 0;{_fmt(drift)} {_HORIZON + 12}" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></rect>'
+            )
+    elif kind == "snow":
+        for _ in range(30):
+            x = rng.uniform(4, _CANVAS_W - 4)
+            y = rng.uniform(-14, -4)
+            size = rng.choice((2, 3, 3))
+            drift = rng.uniform(-18, 18)
+            dur = rng.uniform(7.0, 12.0)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<rect class="festival-snow" x="{_fmt(x)}" y="{_fmt(y)}" '
+                f'width="{size}" height="{size}" fill="#ffffff" opacity="0.9">'
+                f'<animateTransform attributeName="transform" type="translate" '
+                f'values="0 0;{_fmt(drift)} {_HORIZON + 22}" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></rect>'
+            )
+    else:  # confetti
+        for _ in range(36):
+            x = rng.uniform(4, _CANVAS_W - 4)
+            y = rng.uniform(-14, -4)
+            colour = rng.choice(colours)
+            drift = rng.uniform(-30, 30)
+            dur = rng.uniform(4.0, 8.0)
+            begin = -rng.uniform(0, dur)
+            parts.append(
+                f'<rect class="confetti" x="{_fmt(x)}" y="{_fmt(y)}" width="4" '
+                f'height="3" fill="{colour}" opacity="0.95">'
+                f'<animateTransform attributeName="transform" type="translate" '
+                f'values="0 0;{_fmt(drift)} {_HORIZON + 12}" '
+                f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+                f'repeatCount="indefinite"/></rect>'
+            )
+    return parts
+
+
 def _caption(state):
     username = state["metrics"].get("username")
     label = state["label"]
     text = f"{label} · {state['palette']} · {state['season']}"
+    festival = state["festival"]
+    if festival is not None:
+        text += f" · {festival['name']}"
+        if festival["region"]:
+            text += f" ({festival['region']})"
     if isinstance(username, str) and username:
         text = f"{username} — {text}"
     if state["storm"]:
         text += " · CI failing"
     if state["simulated"]:
         text += " · simulated preview"
-    pill_w = int(len(text) * 7.4) + 28
+    if len(text) > 104:
+        text = text[:101] + "…"
+    pill_w = min(int(len(text) * 7.4) + 28, _CANVAS_W - 36)
     return [
         f'<g class="caption">'
         f'<rect x="18" y="{_CANVAS_H - 46}" width="{pill_w}" height="28" '
@@ -654,14 +972,25 @@ def render_svg(state, width=900, height=450):
     scene += _koi_school(state, rng)
     scene += _whale(state, palette)
     scene += _surface(palette, state["storm"], state["energy"])
+    scene += _season_particles(state, palette, palette_name, rng)
     if state["storm"]:
         scene += _rain(rng)
-    # Season tint over the whole scene (tint only — never precipitation).
+    # Season tint over the whole scene.
     scene.append(
         f'<rect class="season-tint" x="0" y="0" width="{_CANVAS_W}" '
         f'height="{_CANVAS_H}" fill="{tint_colour}" '
         f'opacity="{_fmt(tint_opacity)}"/>'
     )
+    festival = state["festival"]
+    if festival is not None:
+        # Festival accent: a translucent wash in the first festival
+        # colour plus the festival particles on top.
+        scene.append(
+            f'<rect class="festival-tint" x="0" y="0" width="{_CANVAS_W}" '
+            f'height="{_CANVAS_H}" fill="{festival["colours"][0]}" '
+            f'opacity="0.07"/>'
+        )
+        scene += _festival_particles(festival, rng)
     scene += _caption(state)
 
     scale_x = _fmt(width / _CANVAS_W)
