@@ -52,6 +52,9 @@ _NUMERIC_ACTIVITY_KEYS = (
     "failing_ci_repos",
     "hour_ist",
     "month",
+    "day_of_month",
+    "day",
+    "year",
 )
 
 

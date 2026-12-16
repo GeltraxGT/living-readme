@@ -14,20 +14,34 @@ screenshots/GIF, Pages, final verification.
 
 ## Activity input (dict, all optional, defaults 0)
 `commits_7d`, `contributions_7d`, `merged_prs_7d`, `open_prs`,
-`failing_ci_repos`, `hour_ist` (0-23), `month` (1-12), `username`.
+`failing_ci_repos`, `hour_ist` (0-23), `month` (1-12), `day_of_month`
+(1-31, alias `day`), `year`, `username`.
 
 ## State (living.state.compute_state(activity) -> dict)
 Keys: `label` (calm|active|busy|storm), `energy` 0..1, `whale_speed`
 (seconds per crossing, lower=faster), `koi_count` int, `koi_gather` 0..1,
 `bubble_density` 0..1, `palette` (dawn|day|dusk|night), `season`
-(winter|spring|summer|monsoon|autumn — India-aware), `storm` bool,
+(winter|spring|summer|monsoon|autumn — India-aware), `festival` (active
+festival entry from the fixed table, or null), `festival_window`
+(its +/-2-day active window, or null), `storm` bool,
 `metrics` (echo of inputs), `simulated` bool.
 Rules: energy from commits_7d (0→0.15 floor, saturates ~60); koi gather
 from merged_prs_7d; bubbles from contributions_7d; storm iff
 failing_ci_repos>0 (label storm overrides); palette from hour_ist
 (5-8 dawn, 9-16 day, 17-19 dusk, else night); season from month
-(12-2 winter, 3-5 summer, 6-9 monsoon, 10-11 autumn; spring alias not used
-— keep the four India seasons + document). Deterministic, pure.
+(12-2 winter, 3-4 spring, 5-6 summer, 7-9 monsoon, 10-11 autumn —
+spring is real, summer narrowed; amended from the original four-season
+mapping). Deterministic, pure.
+Festival: fixed table in `living/festivals.json` (2025-2027 explicit
+dates; lunar festivals are looked up, NOT computed; lunar dates are
+flagged `approximate` and can shift ~1 day with moon sighting /
+panchang). A festival is active from 2 days before its start to 2 days
+after its end (multi-day: start-2 to end+2). Lookup needs `year` +
+`day_of_month` (alias `day`) in the activity; without them `festival`
+is null. Precedence on overlap: an in-range festival beats one that
+only reaches the day through its window; ties fall to table order
+(India-first). A festival overrides the season for rendering, but the
+state carries both — `season` is always the month's season.
 
 Presets (living.state.PRESETS): calm, busy, storm, night — clearly
 simulated inputs, `simulated: true`.
@@ -48,7 +62,7 @@ totalCommitContributions, totalPullRequestContributions,
 totalIssueContributions; contribution calendar sum), merged PRs last 7d
 via search API, failing CI: list user's public repos (bounded, most
 recently pushed 15), latest workflow run per repo conclusion=failure
-counts. hour_ist/month from current Asia/Kolkata time. Network errors
+counts. hour_ist/month/day_of_month/year from current Asia/Kolkata time. Network errors
 raise; never fabricate. Token from env GITHUB_TOKEN if present.
 
 ## CLI (python -m living)
