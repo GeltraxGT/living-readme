@@ -27,7 +27,7 @@ Nothing is hand-picked and nothing is backdated.
 | Koi count | Open PRs | Baseline school of 3 + 1 per open PR, capped at 10 |
 | Bubbles / plankton | Contributions (7d) | Density saturates at 80 |
 | Palette | Clock (Asia/Kolkata) | dawn 5–8, day 9–16, dusk 17–19, night otherwise |
-| Season tint | Month (India-aware) | winter Dec–Feb, summer Mar–May, monsoon Jun–Sep, autumn Oct–Nov |
+| Season tint | Month (India-aware) | winter Dec–Feb, summer Mar–May, monsoon Jun–Sep, autumn Oct–Nov — the live panel's four-season mapping; the demo/CLI preview layer adds spring (Mar–Apr) as a fifth season, see below |
 | Storm | Failing CI | Latest workflow run failed on any of the 15 most recently pushed public repos → dark palette, rain, choppy surface |
 
 Rain is storm-only. Monsoon tints the water; it does not fake weather.
@@ -45,13 +45,65 @@ demo page.
 
 ![Demo page](docs/screenshots/demo.png)
 
+## Seasons & festivals
+
+The demo page has a **Seasons & festivals** section: five season
+buttons and a festival selector, each showing a simulated preview of
+the same busy week in that tint. A festival overrides the season for
+two days either side of its day.
+
+| Winter (simulated) | Spring (simulated) | Diwali (simulated) |
+|---|---|---|
+| ![Winter season preview](docs/screenshots/season-winter.png) | ![Spring season preview](docs/screenshots/season-spring.png) | ![Diwali festival preview](docs/screenshots/festival-diwali.png) |
+
+![Seasons demo](docs/screenshots/demo-seasons.png)
+
+Festival dates are the main day of each festival, verified against
+published Indian festival calendars. Only 2026–27 are listed: lunar
+festivals drift ~11 days a year, so other years need new anchor dates
+rather than arithmetic. Moon-sighted dates (notably Eid al-Fitr) can
+move by a day; where two festival windows overlap (Onam and Raksha
+Bandhan in August 2026) the nearest anchor day wins.
+
+| Festival | Region | 2026 | 2027 |
+|---|---|---|---|
+| Makar Sankranti | Pan-India | 14 Jan | 14 Jan |
+| Holi | Pan-India | 4 Mar | 22 Mar |
+| Eid al-Fitr | Pan-India | 20 Mar | 10 Mar |
+| Onam | Kerala | 26 Aug | 12 Sep |
+| Raksha Bandhan | North India | 28 Aug | 17 Aug |
+| Janmashtami | Pan-India | 4 Sep | 25 Aug |
+| Durga Puja (Maha Ashtami) | West Bengal | 19 Oct | 7 Oct |
+| Diwali | Pan-India | 8 Nov | 29 Oct |
+| Christmas | Pan-India | 25 Dec | 25 Dec |
+
+Generate the preview assets with the CLI — one busy week, dated:
+
+```bash
+python -m living generate --preset busy --date 2026-01-20 --out assets/seasons/winter.svg --state-out /tmp/winter.json
+python -m living generate --preset busy --date 2026-11-08 --out assets/festivals/diwali.svg --state-out /tmp/diwali.json
+python -m living generate --preset busy --season spring --out assets/seasons/spring.svg --state-out /tmp/spring.json
+python -m living generate --preset busy --festival "Eid al-Fitr" --out assets/festivals/eid-al-fitr.svg --state-out /tmp/eid.json
+```
+
+`--date YYYY-MM-DD` computes the season (winter Dec–Feb, spring
+Mar–Apr, summer May, monsoon Jun–Sep, autumn Oct–Nov) and the festival
+from the date; `--season` and `--festival` (id or name) override
+explicitly. Overrides change only the season/festival presentation —
+never the activity numbers, never `simulated` — and the state readout
+shows a `festival` row (name, region, anchor date) when one is set.
+The preview SVGs are season tints of the same panel; no festival
+motifs are drawn, and the demo's festival table is a hand-kept mirror
+of `living/cli.py` `FESTIVALS`.
+
 ## Run it yourself
 
 ```bash
 python -m living generate --fetch --username GeltraxGT   # real data (needs GITHUB_TOKEN for GraphQL)
 python -m living generate --preset storm                  # simulated preview
+python -m living generate --preset busy --date 2026-11-08  # Diwali preview (simulated)
 python -m living generate --data snapshot.json            # from an activity snapshot
-python3 -m unittest discover -s tests -v                  # 93 tests, stdlib only
+python3 -m unittest discover -s tests -v                  # 113 tests, stdlib only
 ```
 
 Exit codes: `0` ok, `2` usage/input error, `1` runtime failure.
@@ -67,9 +119,11 @@ only if they changed, with an honest bot message.
 - `living/fetch.py` — real GraphQL/Search/Actions data, bounded; errors raise.
 - `living/render.py` — original pixel whale/koi bitmaps rendered as rects
   into a self-contained SMIL-animated SVG (no scripts, no external refs).
-- `living/cli.py` — the `generate` command above.
-- `web/` — static demo: real panel + state readout + labelled presets,
-  loading state first, keyboard accessible, no external resources.
+- `living/cli.py` — the `generate` command above, plus `--season` /
+  `--festival` / `--date` preview overrides and the `FESTIVALS` table.
+- `web/` — static demo: real panel + state readout + labelled presets
+  + seasons/festivals preview selectors, loading state first,
+  keyboard accessible, no external resources.
 
 Binding build contract: [`CONTRACT.md`](CONTRACT.md).
 
@@ -79,6 +133,11 @@ Binding build contract: [`CONTRACT.md`](CONTRACT.md).
 - Public data only, one account; private activity is invisible to it.
 - Palette/season/energy mappings are artistic choices, fixed and
   documented above — not measurements of anything physical.
+- Spring (Mar–Apr) exists only in the CLI/demo preview layer; the
+  live panel's state mapping keeps the four India seasons.
+- Festival dates are preview aids, not a calendar: lunar dates drift
+  year to year, moon-sighted dates can move by a day, and regional
+  observance can differ by a day. Only 2026–27 anchors are tabulated.
 - "Storm" means the *latest* run failed on a recently pushed public
   repo; a repo fixed an hour ago still storms until its next run, and
   repos outside the recent-15 window are not checked.

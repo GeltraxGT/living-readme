@@ -13,6 +13,24 @@
   var REAL_SVG = "../assets/living.svg";
   var REAL_STATE = "../assets/state.json";
   var PRESET_NAMES = ["calm", "busy", "storm", "night"];
+  var SEASONS = ["winter", "spring", "summer", "monsoon", "autumn"];
+
+  /* Festival table, mirrored by hand from living/cli.py FESTIVALS (the
+     source of truth — if either changes, update the other). Anchor
+     dates are the main day of each festival, 2026 first; the preview
+     SVGs were generated from the 2026 anchors. Lunar dates can be a
+     day out with moon sighting; Durga Puja's anchor is Maha Ashtami. */
+  var FESTIVALS = [
+    { id: "makar-sankranti", name: "Makar Sankranti", region: "Pan-India", dates: ["2026-01-14", "2027-01-14"] },
+    { id: "holi", name: "Holi", region: "Pan-India", dates: ["2026-03-04", "2027-03-22"] },
+    { id: "eid-al-fitr", name: "Eid al-Fitr", region: "Pan-India", dates: ["2026-03-20", "2027-03-10"] },
+    { id: "onam", name: "Onam", region: "Kerala", dates: ["2026-08-26", "2027-09-12"] },
+    { id: "raksha-bandhan", name: "Raksha Bandhan", region: "North India", dates: ["2026-08-28", "2027-08-17"] },
+    { id: "janmashtami", name: "Janmashtami", region: "Pan-India", dates: ["2026-09-04", "2027-08-25"] },
+    { id: "durga-puja", name: "Durga Puja", region: "West Bengal", dates: ["2026-10-19", "2027-10-07"] },
+    { id: "diwali", name: "Diwali", region: "Pan-India", dates: ["2026-11-08", "2027-10-29"] },
+    { id: "christmas", name: "Christmas", region: "Pan-India", dates: ["2026-12-25", "2027-12-25"] }
+  ];
 
   function $(selector, root) {
     return (root || document).querySelector(selector);
@@ -56,6 +74,19 @@
     return value ? "Yes" : "No";
   }
 
+  function formatFestival(value) {
+    /* Defensive: state.json may carry no festival, a plain string, or
+       the {id, name, region, date} object the CLI writes. */
+    if (typeof value === "string") return titleCase(value);
+    if (value && typeof value === "object") {
+      var text = value.name ? String(value.name) : String(value.id || "");
+      if (value.region) text += " (" + value.region + ")";
+      if (value.date) text += ", " + value.date;
+      return text || "—";
+    }
+    return String(value);
+  }
+
   var STATE_FIELDS = [
     ["label", "State", titleCase],
     ["energy", "Ocean energy", formatPercent],
@@ -65,6 +96,7 @@
     ["bubble_density", "Bubble density", formatPercent],
     ["palette", "Palette (IST clock)", titleCase],
     ["season", "Season", titleCase],
+    ["festival", "Festival", formatFestival],
     ["storm", "Storm (failing CI)", formatYesNo],
     ["simulated", "Simulated?", formatYesNo]
   ];
@@ -105,6 +137,9 @@
     if (fillReadout(readout, state, STATE_FIELDS) > 0) {
       readout.hidden = false;
     }
+    /* The seasons preview defaults to the real panel's season until
+       the visitor picks something else. */
+    maybeDefaultSeason(state);
     var metrics = $("#metrics");
     if (state.metrics && fillReadout(metrics, state.metrics, METRIC_FIELDS) > 0) {
       metrics.hidden = false;
@@ -206,6 +241,142 @@
     });
   }
 
+  /* Seasons & festivals preview. The visitor picks a season (five
+     buttons) and optionally a festival (one <select>); the preview
+     image is the generated SVG for that choice, or an honest "preview
+     not generated yet" error when the file is missing. A festival
+     always wins over the season choice while it is selected. */
+  var seasonsUserPicked = false;
+  var lastSeason = "winter";
+  var seasonsCurrent = { kind: "season", key: "winter", src: "", alt: "" };
+
+  function festivalById(id) {
+    for (var i = 0; i < FESTIVALS.length; i++) {
+      if (FESTIVALS[i].id === id) return FESTIVALS[i];
+    }
+    return null;
+  }
+
+  function showSeasonPreview() {
+    var img = $("#seasons-img");
+    var loading = $("#seasons-loading");
+    var error = $("#seasons-error");
+    var enlarge = $("#seasons-enlarge");
+    var caption = $("#seasons-caption");
+    var current = seasonsCurrent;
+
+    img.hidden = true;
+    error.hidden = true;
+    loading.hidden = false;
+    enlarge.disabled = true;
+
+    loadImage(current.src).then(
+      function () {
+        img.src = current.src;
+        img.alt = current.alt;
+        img.hidden = false;
+        loading.hidden = true;
+        enlarge.disabled = false;
+        enlarge.textContent = "View larger";
+      },
+      function () {
+        loading.hidden = true;
+        error.hidden = false;
+        $("#seasons-error-text").textContent =
+          "Preview not generated yet: " + current.src + " is missing. " +
+          "Generate it with python -m living generate --preset busy " +
+          "--date … (see README) and reload.";
+        caption.textContent =
+          "Simulated preview — this one has not been generated yet.";
+        enlarge.disabled = true;
+        enlarge.textContent = "Preview unavailable";
+      }
+    );
+  }
+
+  function pickSeason(season) {
+    lastSeason = season;
+    var select = $("#festival-select");
+    select.value = "";
+    seasonsCurrent = {
+      kind: "season",
+      key: season,
+      src: "../assets/seasons/" + season + ".svg",
+      alt: "Simulated preview of a busy week in " + season + "."
+    };
+    document.querySelectorAll("[data-season]").forEach(function (button) {
+      button.setAttribute(
+        "aria-pressed", button.dataset.season === season ? "true" : "false"
+      );
+    });
+    $("#seasons-caption").textContent =
+      "Simulated preview — one busy week, " + season + " tint.";
+    showSeasonPreview();
+  }
+
+  function pickFestival(id) {
+    var festival = festivalById(id);
+    if (!festival) {
+      pickSeason(lastSeason);
+      return;
+    }
+    seasonsCurrent = {
+      kind: "festival",
+      key: festival.name,
+      src: "../assets/festivals/" + festival.id + ".svg",
+      alt: "Simulated preview of a busy week at " + festival.name + "."
+    };
+    document.querySelectorAll("[data-season]").forEach(function (button) {
+      button.setAttribute("aria-pressed", "false");
+    });
+    $("#seasons-caption").textContent =
+      "Simulated preview — one busy week at " + festival.name +
+      " (" + festival.region + ", " + festival.dates[0] + ").";
+    showSeasonPreview();
+  }
+
+  function maybeDefaultSeason(state) {
+    /* Called when state.json arrives: adopt its season as the default
+       preview, but only if the visitor has not picked anything yet. */
+    if (seasonsUserPicked) return;
+    if (state && SEASONS.indexOf(state.season) !== -1) {
+      pickSeason(state.season);
+    }
+  }
+
+  function loadSeasonsFestivals() {
+    var select = $("#festival-select");
+    FESTIVALS.forEach(function (festival) {
+      var option = document.createElement("option");
+      option.value = festival.id;
+      option.textContent =
+        festival.name + " — " + festival.region + " (" + festival.dates[0] + ")";
+      select.appendChild(option);
+    });
+    document.querySelectorAll("[data-season]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        seasonsUserPicked = true;
+        pickSeason(button.dataset.season);
+      });
+    });
+    select.addEventListener("change", function () {
+      seasonsUserPicked = true;
+      if (select.value) {
+        pickFestival(select.value);
+      } else {
+        pickSeason(lastSeason);
+      }
+    });
+    /* One enlarge listener for the section: it reads the current
+       preview, so switching season/festival never stacks handlers. */
+    $("#seasons-enlarge").addEventListener("click", function () {
+      openLightbox(seasonsCurrent.key, seasonsCurrent.src, seasonsCurrent.alt);
+    });
+    /* Winter first: the real panel's season replaces it once
+       state.json loads (maybeDefaultSeason), if it is a known season. */
+    pickSeason("winter");
+  }
+
   function loadPresets() {
     PRESET_NAMES.forEach(function (name) {
       var card = document.querySelector('[data-preset="' + name + '"]');
@@ -272,5 +443,6 @@
 
   loadRealPanel();
   loadPresets();
+  loadSeasonsFestivals();
   wireLightbox();
 })();
