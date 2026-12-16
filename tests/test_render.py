@@ -256,6 +256,152 @@ class RenderSvgTest(unittest.TestCase):
         root = parse(render_svg(state))  # must stay valid XML
         self.assertIn('a<b>&"c', text_of(root, "desc"))
 
+    # --- Seasons and festivals (Slice B follow-up) ---
+
+    def test_season_particles_per_season(self):
+        expected = {
+            "winter": ("snowflake", 36),
+            "spring": ("petal", 24),
+            "summer": ("sun-ray", 8),
+            "monsoon": ("drizzle", 28),
+            "autumn": ("leaf", 24),
+        }
+        all_classes = {cls for cls, _ in expected.values()}
+        for season, (css_class, count) in expected.items():
+            with self.subTest(season=season):
+                root = parse(render_svg(make_state(season=season)))
+                self.assertEqual(
+                    len(by_class(root, css_class)), count, season
+                )
+                for other in all_classes - {css_class}:
+                    self.assertEqual(
+                        by_class(root, other), [],
+                        f"{season} must not render {other}",
+                    )
+
+    def test_monsoon_drizzle_is_not_storm_rain(self):
+        root = parse(render_svg(make_state(season="monsoon", storm=False)))
+        self.assertGreater(len(by_class(root, "drizzle")), 0)
+        self.assertEqual(by_class(root, "rain"), [])
+        # Drizzle is thinner and fewer than storm rain.
+        drizzle = by_class(root, "drizzle")[0]
+        self.assertEqual(drizzle.get("stroke-width"), "1")
+
+    def test_storm_monsoon_has_rain_not_drizzle(self):
+        root = parse(
+            render_svg(make_state(season="monsoon", storm=True, label="storm"))
+        )
+        self.assertGreater(len(by_class(root, "rain")), 20)
+        self.assertEqual(by_class(root, "drizzle"), [])
+
+    def test_festival_particles_per_kind(self):
+        kinds = {
+            "diyas": ("diya", 14),
+            "fireworks": ("firework", 32),
+            "lanterns": ("lantern", 10),
+            "petals": ("festival-petal", 30),
+            "snow": ("festival-snow", 30),
+            "confetti": ("confetti", 36),
+        }
+        for kind, (css_class, count) in kinds.items():
+            with self.subTest(kind=kind):
+                festival = {
+                    "id": "test-fest",
+                    "name": "Test Fest",
+                    "region": "India",
+                    "colours": ["#ff0000", "#00ff00"],
+                    "particle": kind,
+                }
+                svg = render_svg(make_state(festival=festival))
+                root = parse(svg)
+                self.assertEqual(len(by_class(root, css_class)), count, kind)
+                # Festival accent wash uses the first festival colour.
+                self.assertIn('class="festival-tint"', svg)
+                self.assertIn('fill="#ff0000"', svg)
+
+    def test_festival_caption_title_and_desc(self):
+        festival = {
+            "id": "diwali",
+            "name": "Diwali",
+            "region": "India",
+            "colours": ["#ffb347", "#ff8c42"],
+            "particle": "diyas",
+        }
+        svg = render_svg(make_state(festival=festival))
+        root = parse(svg)
+        self.assertIn("Diwali", text_of(root, "title"))
+        self.assertIn("India", text_of(root, "title"))
+        desc = text_of(root, "desc")
+        self.assertIn("Diwali", desc)
+        self.assertIn("India", desc)
+        self.assertIn("diyas", desc)
+        self.assertIn("Diwali", svg)  # caption pill
+        self.assertIn("(India)", svg)
+
+    def test_festival_name_string_fallback(self):
+        svg = render_svg(make_state(festival_name="Holi"))
+        root = parse(svg)
+        # Bare name falls back to confetti particles + the name everywhere.
+        self.assertGreater(len(by_class(root, "confetti")), 0)
+        self.assertIn("Holi", text_of(root, "title"))
+        self.assertIn("Holi", text_of(root, "desc"))
+        self.assertIn("Holi", svg)
+
+    def test_no_festival_no_festival_particles(self):
+        root = parse(render_svg(make_state()))
+        for css_class in (
+            "diya", "firework", "lantern",
+            "festival-petal", "festival-snow", "confetti",
+        ):
+            self.assertEqual(by_class(root, css_class), [], css_class)
+        self.assertNotIn("festival-tint", render_svg(make_state()))
+
+    def test_festival_does_not_hide_storm(self):
+        festival = {
+            "id": "diwali",
+            "name": "Diwali",
+            "region": "India",
+            "colours": ["#ffb347"],
+            "particle": "diyas",
+        }
+        root = parse(
+            render_svg(
+                make_state(season="monsoon", storm=True, label="storm",
+                           festival=festival)
+            )
+        )
+        self.assertGreater(len(by_class(root, "rain")), 20)
+        surface = by_class(root, "surface")[0]
+        self.assertIn("storm", surface.get("class").split())
+        self.assertGreater(len(by_class(root, "diya")), 0)
+
+    def test_festival_deterministic_and_robust(self):
+        festival = {
+            "id": "diwali",
+            "name": "Diwali",
+            "region": "India",
+            "colours": ["#ffb347", "#ff8c42"],
+            "particle": "fireworks",
+        }
+        state = make_state(festival=festival)
+        self.assertEqual(render_svg(state), render_svg(dict(state)))
+        for bad in (
+            {"festival": {"name": "X", "particle": "bogus-kind"}},
+            {"festival": {"name": "X", "colours": ["not-a-colour", 42]}},
+            {"festival": "just a string"},
+            {"festival": {"name": "  "}},
+            {"festival": 42, "festival_name": ""},
+            {"festival_name": "  "},
+        ):
+            with self.subTest(bad=repr(bad)):
+                root = parse(render_svg(make_state(**bad)))
+                self.assertTrue(text_of(root, "title"))
+
+    def test_festival_unknown_particle_falls_back_to_confetti(self):
+        festival = {"name": "Mystery", "particle": "meteor-shower"}
+        root = parse(render_svg(make_state(festival=festival)))
+        self.assertGreater(len(by_class(root, "confetti")), 0)
+
 
 class CliIntegrationTest(unittest.TestCase):
     def test_generate_preset_end_to_end(self):
