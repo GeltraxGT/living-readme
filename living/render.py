@@ -696,21 +696,34 @@ def _season_particles(state, palette, palette_name, rng):
     drizzle, autumn leaves. Monsoon drizzle uses class ``drizzle`` —
     thinner, fewer and slower than storm ``rain`` — and is skipped
     entirely while storming, so storm rain stays the only rain then.
+    Winter in a storm is a snowstorm, not a dusting: twice as many
+    flakes, bigger (3-6px vs 2-3px), fully opaque and falling faster
+    with a stronger sideways wind, so the snow reads through the 80
+    rain streaks instead of being drowned by them. Rain and snow are
+    drawn together in a storm — rain never hides the snow.
     """
     season = state["season"]
     storm = state["storm"]
     parts = []
     if season == "winter":
-        for _ in range(36):
+        if storm:
+            count, sizes, opacity, dur_range, drift_range = (
+                72, (3, 4, 5, 6), "1", (4.5, 8.0), (-48, 48)
+            )
+        else:
+            count, sizes, opacity, dur_range, drift_range = (
+                36, (2, 3, 3), "0.9", (7.0, 12.0), (-18, 18)
+            )
+        for _ in range(count):
             x = rng.uniform(4, _CANVAS_W - 4)
             y = rng.uniform(-14, -4)
-            size = rng.choice((2, 3, 3))
-            drift = rng.uniform(-18, 18)
-            dur = rng.uniform(7.0, 12.0)
+            size = rng.choice(sizes)
+            drift = rng.uniform(*drift_range)
+            dur = rng.uniform(*dur_range)
             begin = -rng.uniform(0, dur)
             parts.append(
                 f'<rect class="snowflake" x="{_fmt(x)}" y="{_fmt(y)}" '
-                f'width="{size}" height="{size}" fill="#ffffff" opacity="0.9">'
+                f'width="{size}" height="{size}" fill="#ffffff" opacity="{opacity}">'
                 f'<animateTransform attributeName="transform" type="translate" '
                 f'values="0 0;{_fmt(drift)} {_HORIZON + 22}" '
                 f'dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '

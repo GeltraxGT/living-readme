@@ -279,6 +279,54 @@ class RenderSvgTest(unittest.TestCase):
                         f"{season} must not render {other}",
                     )
 
+    def test_winter_storm_is_a_snowstorm_not_a_dusting(self):
+        # Regression: the committed Dec panel (winter + storm, 2 failing
+        # CI) shipped 0 snowflakes — the pre-season refresh predated the
+        # snow code and nothing re-checked the asset. In a storm the
+        # snow must be unmistakable through the rain: more, bigger,
+        # fully opaque and faster-falling flakes, with rain alongside.
+        root = parse(
+            render_svg(make_state(season="winter", storm=True, label="storm"))
+        )
+        flakes = by_class(root, "snowflake")
+        self.assertEqual(len(flakes), 72)
+        self.assertEqual(len(by_class(root, "rain")), 80)
+        self.assertTrue(all(float(f.get("width")) >= 3 for f in flakes))
+        self.assertTrue(all(f.get("opacity") == "1" for f in flakes))
+        durations = [
+            float(a.get("dur")[:-1])
+            for f in flakes
+            for a in f.iter()
+            if a.tag.endswith("animateTransform")
+        ]
+        self.assertEqual(len(durations), 72)
+        self.assertLess(max(durations), 8.5)
+
+    def test_winter_calm_keeps_the_36_flake_baseline(self):
+        root = parse(render_svg(make_state(season="winter", storm=False)))
+        self.assertEqual(len(by_class(root, "snowflake")), 36)
+        self.assertEqual(by_class(root, "rain"), [])
+
+    def test_committed_living_svg_matches_committed_state(self):
+        # The refresh workflow regenerates assets/living.svg, but a
+        # render-code change can leave the committed asset stale until
+        # the next 6-hourly run (exactly how the Dec panel lost its
+        # snow). This test pins the two together: rendering the
+        # committed state.json must reproduce the committed SVG, so a
+        # PR that changes rendering without regenerating fails CI.
+        state = json.loads(
+            (REPO_ROOT / "assets" / "state.json").read_text(encoding="utf-8")
+        )
+        committed = (REPO_ROOT / "assets" / "living.svg").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(render_svg(state) + "\n", committed)
+        root = parse(committed)
+        if state.get("season") == "winter":
+            self.assertGreater(len(by_class(root, "snowflake")), 0)
+        if state.get("storm"):
+            self.assertGreater(len(by_class(root, "rain")), 0)
+
     def test_monsoon_drizzle_is_not_storm_rain(self):
         root = parse(render_svg(make_state(season="monsoon", storm=False)))
         self.assertGreater(len(by_class(root, "drizzle")), 0)
