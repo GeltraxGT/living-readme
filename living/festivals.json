@@ -1,0 +1,419 @@
+{
+"_note": "Fixed date table, 2025-2027. Lunar festivals are NOT computed: their dates are looked up in this table. Entries flagged \"approximate\": true are lunar/moon-sighted or bloom dates that can shift by about a day (Holi 2027 is 22 Mar per Drik Panchang for New Delhi, 23 Mar per the Government of India gazette; Eid dates depend on moon sighting). Cross-checked Dec 2026 against the Government of India DoPT 2027 holiday list, Drik Panchang, and published 2025/2026 festival calendars. A festival is active from 2 days before its start to 2 days after its end; the render layer may use \"colours\" and \"particle\" for its accent. Table order is the tie-break when two festivals cover the same day (see living/festivals.py).",
+"festivals": [
+{
+"approximate": false,
+"blurb": "The year turns over; the ocean starts fresh.",
+"colours": [
+"#ffd23f",
+"#ff5e3a",
+"#7ec8ff"
+],
+"dates": {
+"2025": "2025-01-01",
+"2026": "2026-01-01",
+"2027": "2027-01-01"
+},
+"id": "new-year",
+"name": "New Year",
+"particle": "confetti",
+"region": "Worldwide"
+},
+{
+"approximate": false,
+"blurb": "Tamil harvest festival; kolam patterns and sugarcane.",
+"colours": [
+"#ffb347",
+"#e8590c",
+"#ffd23f"
+],
+"dates": {
+"2025": "2025-01-14",
+"2026": "2026-01-14",
+"2027": "2027-01-14"
+},
+"id": "pongal",
+"name": "Pongal",
+"particle": "rangoli",
+"region": "Tamil Nadu, India"
+},
+{
+"approximate": true,
+"blurb": "Spring Festival; red lanterns and reunion dinners.",
+"colours": [
+"#e03131",
+"#ffd23f",
+"#ff8787"
+],
+"dates": {
+"2025": "2025-01-29",
+"2026": "2026-02-17",
+"2027": "2027-02-06"
+},
+"id": "lunar-new-year",
+"name": "Lunar New Year",
+"particle": "lanterns",
+"region": "China / East and Southeast Asia"
+},
+{
+"approximate": false,
+"blurb": "Samba, sequins and street parades before Lent.",
+"colours": [
+"#ff5e8a",
+"#ffd23f",
+"#2ec4b6"
+],
+"dates": {
+"2025": {
+"end": "2025-03-04",
+"start": "2025-02-28"
+},
+"2026": {
+"end": "2026-02-17",
+"start": "2026-02-13"
+},
+"2027": {
+"end": "2027-02-09",
+"start": "2027-02-05"
+}
+},
+"id": "carnival",
+"name": "Carnival",
+"particle": "confetti",
+"region": "Brazil (Rio de Janeiro)"
+},
+{
+"approximate": true,
+"blurb": "Festival of colours; gulal in the air (2027: 22 Mar per panchang, 23 Mar gazetted).",
+"colours": [
+"#ff5e8a",
+"#ffd23f",
+"#9775fa"
+],
+"dates": {
+"2025": "2025-03-14",
+"2026": "2026-03-03",
+"2027": "2027-03-22"
+},
+"id": "holi",
+"name": "Holi",
+"particle": "petals",
+"region": "India"
+},
+{
+"approximate": true,
+"blurb": "End of Ramadan; moon sighting can move the day by one.",
+"colours": [
+"#2ec4b6",
+"#ffd23f",
+"#7ec8ff"
+],
+"dates": {
+"2025": "2025-03-31",
+"2026": "2026-03-20",
+"2027": "2027-03-10"
+},
+"id": "eid-al-fitr",
+"name": "Eid al-Fitr",
+"particle": "lanterns",
+"region": "India / worldwide"
+},
+{
+"approximate": true,
+"blurb": "Peak-bloom window; the exact days drift by city and year.",
+"colours": [
+"#ffb3c6",
+"#fff0f3",
+"#ff8fa3"
+],
+"dates": {
+"2025": {
+"end": "2025-04-10",
+"start": "2025-03-25"
+},
+"2026": {
+"end": "2026-04-10",
+"start": "2026-03-25"
+},
+"2027": {
+"end": "2027-04-10",
+"start": "2027-03-25"
+}
+},
+"id": "sakura",
+"name": "Sakura (cherry blossom)",
+"particle": "petals",
+"region": "Japan"
+},
+{
+"approximate": false,
+"blurb": "Punjabi harvest festival and the Sikh New Year.",
+"colours": [
+"#ffd23f",
+"#f08c00",
+"#2f9e44"
+],
+"dates": {
+"2025": "2025-04-14",
+"2026": "2026-04-14",
+"2027": "2027-04-14"
+},
+"id": "baisakhi",
+"name": "Baisakhi",
+"particle": "confetti",
+"region": "Punjab, India"
+},
+{
+"approximate": false,
+"blurb": "Assamese New Year; husori songs and the first of spring.",
+"colours": [
+"#ff8787",
+"#ffd23f",
+"#2f9e44"
+],
+"dates": {
+"2025": "2025-04-14",
+"2026": "2026-04-14",
+"2027": "2027-04-14"
+},
+"id": "bihu",
+"name": "Rongali Bihu",
+"particle": "petals",
+"region": "Assam, India"
+},
+{
+"approximate": false,
+"blurb": "Thai New Year water festival.",
+"colours": [
+"#4dabf7",
+"#ffd23f",
+"#ff8787"
+],
+"dates": {
+"2025": {
+"end": "2025-04-15",
+"start": "2025-04-13"
+},
+"2026": {
+"end": "2026-04-15",
+"start": "2026-04-13"
+},
+"2027": {
+"end": "2027-04-15",
+"start": "2027-04-13"
+}
+},
+"id": "songkran",
+"name": "Songkran",
+"particle": "confetti",
+"region": "Thailand"
+},
+{
+"approximate": false,
+"blurb": "France's national day; fireworks over the Seine.",
+"colours": [
+"#1971c2",
+"#ffffff",
+"#e03131"
+],
+"dates": {
+"2025": "2025-07-14",
+"2026": "2026-07-14",
+"2027": "2027-07-14"
+},
+"id": "bastille",
+"name": "Bastille Day",
+"particle": "fireworks",
+"region": "France"
+},
+{
+"approximate": true,
+"blurb": "Ganpati arrives; modaks and ten days of aartis.",
+"colours": [
+"#f08c00",
+"#ffd23f",
+"#e8590c"
+],
+"dates": {
+"2025": "2025-08-27",
+"2026": "2026-09-14",
+"2027": "2027-09-04"
+},
+"id": "ganesh-chaturthi",
+"name": "Ganesh Chaturthi",
+"particle": "diyas",
+"region": "Maharashtra, India"
+},
+{
+"approximate": false,
+"blurb": "Kerala harvest festival; pookkalam flower carpets.",
+"colours": [
+"#ffd23f",
+"#f08c00",
+"#2f9e44"
+],
+"dates": {
+"2025": "2025-09-05",
+"2026": "2026-08-26",
+"2027": "2027-09-12"
+},
+"id": "onam",
+"name": "Onam",
+"particle": "rangoli",
+"region": "Kerala, India"
+},
+{
+"approximate": true,
+"blurb": "Kolkata's pandal-hopping week, Shashthi to Vijayadashami.",
+"colours": [
+"#e03131",
+"#ffd23f",
+"#f08c00"
+],
+"dates": {
+"2025": {
+"end": "2025-10-02",
+"start": "2025-09-28"
+},
+"2026": {
+"end": "2026-10-20",
+"start": "2026-10-17"
+},
+"2027": {
+"end": "2027-10-09",
+"start": "2027-10-06"
+}
+},
+"id": "durga-puja",
+"name": "Durga Puja",
+"particle": "diyas",
+"region": "West Bengal, India"
+},
+{
+"approximate": false,
+"blurb": "Munich's folk festival; beer tents and brass bands.",
+"colours": [
+"#1971c2",
+"#ffd23f",
+"#ffffff"
+],
+"dates": {
+"2025": {
+"end": "2025-10-05",
+"start": "2025-09-20"
+},
+"2026": {
+"end": "2026-10-04",
+"start": "2026-09-19"
+},
+"2027": {
+"end": "2027-10-03",
+"start": "2027-09-18"
+}
+},
+"id": "oktoberfest",
+"name": "Oktoberfest",
+"particle": "confetti",
+"region": "Germany (Munich)"
+},
+{
+"approximate": true,
+"blurb": "Festival of lights; diyas, fireworks and the darkest new moon.",
+"colours": [
+"#ff9d00",
+"#ffd23f",
+"#ff5e3a"
+],
+"dates": {
+"2025": "2025-10-20",
+"2026": "2026-11-08",
+"2027": "2027-10-29"
+},
+"id": "diwali",
+"name": "Diwali",
+"particle": "diyas",
+"region": "India"
+},
+{
+"approximate": false,
+"blurb": "Jack-o'-lanterns and costumes on All Hallows' Eve.",
+"colours": [
+"#f08c00",
+"#9775fa",
+"#343a40"
+],
+"dates": {
+"2025": "2025-10-31",
+"2026": "2026-10-31",
+"2027": "2027-10-31"
+},
+"id": "halloween",
+"name": "Halloween",
+"particle": "lanterns",
+"region": "United States / worldwide"
+},
+{
+"approximate": false,
+"blurb": "Fourth Thursday of November; harvest table, autumn leaves.",
+"colours": [
+"#e8590c",
+"#ffd23f",
+"#8d5a2b"
+],
+"dates": {
+"2025": "2025-11-27",
+"2026": "2026-11-26",
+"2027": "2027-11-25"
+},
+"id": "thanksgiving",
+"name": "Thanksgiving",
+"particle": "petals",
+"region": "United States"
+},
+{
+"approximate": false,
+"blurb": "Ten days of Naga tribes, song and dance at Kisama.",
+"colours": [
+"#e03131",
+"#ffd23f",
+"#2f9e44"
+],
+"dates": {
+"2025": {
+"end": "2025-12-10",
+"start": "2025-12-01"
+},
+"2026": {
+"end": "2026-12-10",
+"start": "2026-12-01"
+},
+"2027": {
+"end": "2027-12-10",
+"start": "2027-12-01"
+}
+},
+"id": "hornbill",
+"name": "Hornbill Festival",
+"particle": "confetti",
+"region": "Nagaland, India"
+},
+{
+"approximate": false,
+"blurb": "Lights, trees and carols; snow on the panel.",
+"colours": [
+"#e03131",
+"#2f9e44",
+"#ffd23f"
+],
+"dates": {
+"2025": "2025-12-25",
+"2026": "2026-12-25",
+"2027": "2027-12-25"
+},
+"id": "christmas",
+"name": "Christmas",
+"particle": "snow",
+"region": "Worldwide"
+}
+]
+}

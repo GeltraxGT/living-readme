@@ -20,17 +20,33 @@ Mapping summary (artistic, but fixed and documented here):
 - ``bubble_density`` comes from ``contributions_7d``, saturating at 80.
 - ``palette`` comes from ``hour_ist``: 5-8 dawn, 9-16 day, 17-19 dusk,
   anything else night.
-- ``season`` is India-aware and deliberately uses four seasons, never
-  ``spring``: 12-2 winter, 3-5 summer, 6-9 monsoon, 10-11 autumn.
+- ``season`` is India-aware with five real seasons: 12-2 winter,
+  3-4 spring, 5-6 summer, 7-9 monsoon, 10-11 autumn.  (Spring used to
+  be folded into summer; the contract was amended to make it real and
+  narrow summer to May-Jun.)
+- ``festival`` is the active festival entry from the fixed table in
+  ``living/festivals.py`` (``living/festivals.json``) for the given
+  year/month/day, or ``None``; ``festival_window`` is its +/-2-day
+  active window, or ``None``.  A festival is looked up only when
+  ``year`` and ``day_of_month`` (alias ``day``) are both supplied and
+  valid — without them the state carries no festival, so old callers
+  that pass month only are unaffected.  The festival overrides the
+  season for rendering, but the state carries both: ``season`` is
+  always the month's season regardless of any festival.
 
 All activity fields are optional and default to 0 (``username`` to ``""``).
 Negative counts are clamped to 0; ``hour_ist`` wraps modulo 24 and
 ``month`` wraps modulo 12 (so the default month 0 reads as December /
-winter rather than crashing).  ``simulated`` is propagated from the input
-so presets stay labelled as simulated all the way into ``state.json``.
+winter rather than crashing).  ``day_of_month`` (alias ``day``) and
+``year`` are only used for the festival lookup: values outside 1..31
+resp. any year the table does not cover simply mean "no festival".
+``simulated`` is propagated from the input so presets stay labelled as
+simulated all the way into ``state.json``.
 """
 
 from __future__ import annotations
+
+from living.festivals import active_festival
 
 # Commits in 7 days at which energy saturates (contract: "~60").
 ENERGY_SATURATION_COMMITS = 60
@@ -84,14 +100,31 @@ def _palette(hour_ist: int) -> str:
 
 
 def _season(month: int) -> str:
-    # Four India seasons only; "spring" is intentionally never returned.
+    # Five India seasons; spring is real (Mar-Apr), summer is May-Jun.
     if month in (12, 1, 2):
         return "winter"
-    if month in (3, 4, 5):
+    if month in (3, 4):
+        return "spring"
+    if month in (5, 6):
         return "summer"
-    if month in (6, 7, 8, 9):
+    if month in (7, 8, 9):
         return "monsoon"
     return "autumn"  # 10, 11
+
+
+def _day_of_month(activity: dict) -> int:
+    """Day of month for the festival lookup (``day_of_month``, alias ``day``).
+
+    0 means "not supplied / not usable": out-of-range values (0, 32+)
+    are treated as absent rather than crashing the lookup.
+    """
+    raw = activity.get("day_of_month", activity.get("day", 0))
+    if raw is None:
+        return 0
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise ValueError(f"day_of_month must be a number, got {type(raw).__name__}")
+    day = int(raw)
+    return day if 1 <= day <= 31 else 0
 
 
 def compute_state(activity: dict) -> dict:
@@ -105,6 +138,8 @@ def compute_state(activity: dict) -> dict:
     hour_ist = _count(activity, "hour_ist") % 24
     # Month 0 (the default) wraps to December; 13 wraps to January, etc.
     month = ((_count(activity, "month") - 1) % 12) + 1
+    day_of_month = _day_of_month(activity)
+    year = _count(activity, "year")
     username = activity.get("username") or ""
     if not isinstance(username, str):
         username = str(username)
@@ -142,8 +177,18 @@ def compute_state(activity: dict) -> dict:
         "failing_ci_repos": counts["failing_ci_repos"],
         "hour_ist": hour_ist,
         "month": month,
+        "day_of_month": day_of_month,
+        "year": year,
         "username": username,
     }
+
+    # Festival lookup needs a real date; without year/day there is none.
+    # The season is always the month's season — a festival overrides it
+    # for rendering, but the state carries both.
+    if day_of_month and year:
+        festival, festival_window = active_festival(year, month, day_of_month)
+    else:
+        festival, festival_window = None, None
 
     return {
         "label": label,
@@ -154,6 +199,8 @@ def compute_state(activity: dict) -> dict:
         "bubble_density": round(bubble_density, 4),
         "palette": _palette(hour_ist),
         "season": _season(month),
+        "festival": festival,
+        "festival_window": festival_window,
         "storm": storm,
         "metrics": metrics,
         "simulated": bool(activity.get("simulated", False)),
