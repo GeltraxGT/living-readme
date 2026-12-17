@@ -22,6 +22,15 @@ Sources, all bounded:
 - ``hour_ist`` / ``minute_ist`` / ``month`` / ``day_of_month`` / ``year``
   from the current Asia/Kolkata time (the day and year feed the festival
   lookup in ``living.state``; hour + minute feed the clock).
+- Language mix (GraphQL ``repositories`` with ``languages`` edges,
+  paginated, bounded to 3 pages / 300 repos): total bytes per language
+  across the user's public repos -> ``language_mix`` (name, GitHub
+  colour, bytes, share of all language bytes, sorted by bytes desc)
+  plus ``public_repos`` (public repos counted) and ``total_repos``
+  (the account's owned-repo total, private included). This is the
+  data the koi school is drawn from — never a hardcoded mix: the
+  numbers move as the account's code does, and a re-fetch that
+  disagrees with an older snapshot is expected, not a bug.
 
 The HTTP layer is a small injectable ``transport`` callable so parsing is
 testable offline::
@@ -47,6 +56,9 @@ GRAPHQL_URL = f"{API_BASE}/graphql"
 # Contract bound: most recently pushed public repos checked for failing CI.
 MAX_CI_REPOS = 15
 WINDOW_DAYS = 7
+# Language-mix bound: at most 3 GraphQL pages of 100 repos (300 repos).
+MAX_LANGUAGE_PAGES = 3
+_LANGUAGE_PAGE_SIZE = 100
 _IST = ZoneInfo("Asia/Kolkata")
 
 _CONTRIBUTIONS_QUERY = """
@@ -69,6 +81,144 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
   }
 }
 """.strip()
+
+
+_LANGUAGES_QUERY = """
+query($login: String!, $after: String) {
+  user(login: $login) {
+    repositories(first: 100, after: $after, ownerAffiliations: OWNER,
+                 orderBy: {field: PUSHED_AT, direction: DESC}) {
+      totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        isPrivate
+        languages(first: 10, orderBy: {field: SIZE, direction: DESC}) {
+          edges { size node { name color } }
+        }
+      }
+    }
+  }
+}
+""".strip()
+
+
+def parse_language_mix(payload: dict) -> dict:
+    """Parse one page of a repositories+languages GraphQL response.
+
+    Returns ``{"languages": {name: {"bytes": n, "color": "#..."}},
+    "total_repos": int, "public_repos": int, "has_next_page": bool,
+    "end_cursor": str|None}`` for that page only — callers aggregate
+    pages. Raises FetchError on GraphQL errors or a missing user /
+    repositories block instead of inventing an empty mix.
+    """
+    if not isinstance(payload, dict):
+        raise FetchError("GraphQL response is not a JSON object")
+    errors = payload.get("errors")
+    if errors:
+        messages = "; ".join(
+            str(e.get("message", e)) if isinstance(e, dict) else str(e)
+            for e in errors
+        )
+        raise FetchError(f"GraphQL error: {messages}")
+    try:
+        repos = payload["data"]["user"]["repositories"]
+    except (KeyError, TypeError):
+        raise FetchError("GraphQL response missing repositories") from None
+    if not isinstance(repos, dict):
+        raise FetchError("GraphQL repositories is not an object")
+    page_info = repos.get("pageInfo") or {}
+    languages: dict[str, dict] = {}
+    public_repos = 0
+    for node in repos.get("nodes") or []:
+        if not isinstance(node, dict) or node.get("isPrivate"):
+            continue
+        public_repos += 1
+        for edge in ((node.get("languages") or {}).get("edges") or []):
+            if not isinstance(edge, dict):
+                continue
+            lang = edge.get("node") or {}
+            name = lang.get("name")
+            size = edge.get("size")
+            if not isinstance(name, str) or not name:
+                continue
+            if isinstance(size, bool) or not isinstance(size, (int, float)):
+                continue
+            entry = languages.setdefault(
+                name, {"bytes": 0, "color": lang.get("color")}
+            )
+            entry["bytes"] += int(size)
+            if not entry["color"] and isinstance(lang.get("color"), str):
+                entry["color"] = lang["color"]
+    return {
+        "languages": languages,
+        "total_repos": int(repos.get("totalCount") or 0),
+        "public_repos": public_repos,
+        "has_next_page": bool(page_info.get("hasNextPage")),
+        "end_cursor": page_info.get("endCursor"),
+    }
+
+
+def fetch_language_mix(username, token=None, transport=None) -> dict:
+    """Fetch the live language mix for ``username`` (all owned repos).
+
+    Returns ``{"languages": [{"language", "color", "bytes", "share"}],
+    "total_bytes": int, "public_repos": int, "total_repos": int}`` with
+    languages sorted by bytes descending and shares summing to 1. A
+    language with no colour from GitHub gets ``None`` (the renderer
+    falls back to a neutral). Raises FetchError on any failure; an
+    account with no language bytes at all returns an empty list,
+    which is real (an empty account), not an error.
+    """
+    if not username or not isinstance(username, str):
+        raise FetchError("username must be a non-empty string")
+    if token is None:
+        token = os.environ.get("GITHUB_TOKEN") or None
+    if transport is None:
+        transport = _default_transport
+    headers = _headers(token)
+    aggregate: dict[str, dict] = {}
+    total_repos = 0
+    public_repos = 0
+    after = None
+    for _ in range(MAX_LANGUAGE_PAGES):
+        payload = transport(
+            "POST",
+            GRAPHQL_URL,
+            headers,
+            {
+                "query": _LANGUAGES_QUERY,
+                "variables": {"login": username, "after": after},
+            },
+        )
+        page = parse_language_mix(payload)
+        total_repos = page["total_repos"]
+        public_repos += page["public_repos"]
+        for name, entry in page["languages"].items():
+            merged = aggregate.setdefault(name, {"bytes": 0, "color": None})
+            merged["bytes"] += entry["bytes"]
+            if not merged["color"]:
+                merged["color"] = entry["color"]
+        if not page["has_next_page"]:
+            break
+        after = page["end_cursor"]
+    total_bytes = sum(entry["bytes"] for entry in aggregate.values())
+    languages = [
+        {
+            "language": name,
+            "color": entry["color"],
+            "bytes": entry["bytes"],
+            "share": (entry["bytes"] / total_bytes) if total_bytes else 0.0,
+        }
+        for name, entry in sorted(
+            aggregate.items(), key=lambda item: -item[1]["bytes"]
+        )
+    ]
+    return {
+        "languages": languages,
+        "total_bytes": total_bytes,
+        "public_repos": public_repos,
+        "total_repos": total_repos,
+    }
 
 
 class FetchError(RuntimeError):
@@ -271,6 +421,11 @@ def fetch_activity(username, token=None, transport=None, now=None) -> dict:
         if latest_run_failed(transport("GET", runs_url, headers, None)):
             failing += 1
 
+    # 4. Live language mix + repo counts (what the koi school is
+    # drawn from). A fetch failure here fails the whole generation —
+    # the panel never falls back to a stale hardcoded mix.
+    language_mix = fetch_language_mix(username, token, transport)
+
     ist_now = now_utc.astimezone(_IST)
     return {
         "commits_7d": contributions["commits_7d"],
@@ -278,6 +433,9 @@ def fetch_activity(username, token=None, transport=None, now=None) -> dict:
         "merged_prs_7d": merged_prs,
         "open_prs": open_prs,
         "failing_ci_repos": failing,
+        "language_mix": language_mix["languages"],
+        "public_repos": language_mix["public_repos"],
+        "total_repos": language_mix["total_repos"],
         "hour_ist": ist_now.hour,
         "minute_ist": ist_now.minute,
         "month": ist_now.month,

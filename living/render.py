@@ -10,9 +10,14 @@ Slice B (issue #2). Binding rules live in ``CONTRACT.md``; in short:
   below and rendered as ``<rect>`` pixels with horizontal runs of the same
   colour merged into single rects to keep the file size sane.
 - Honest state mapping: whale crossing duration is ``whale_speed``
-  seconds, the koi school has ``koi_count`` fish whose positions cluster
-  as ``koi_gather`` rises, bubble/plankton counts come from
-  ``bubble_density``, and the sky is **continuous time-of-day**: the
+  seconds, each koi swims the whole panel on its own path in its
+  language's GitHub colour, sized by that language's share of code
+  bytes (``koi_gather`` tightens the depth band they swim in),
+  turtles glide near the seafloor (1 per 30 public repos), eels
+  slither mid-water (1 per 500 commits in 7 days), seaweed
+  stalks are rooted repos (1 per 20 public repos), and
+  bubble/plankton counts come from ``bubble_density``; the sky is
+  **continuous time-of-day**: the
   sky/water gradients interpolate smoothly between dawn/day/dusk/night
   keyframes by IST hour + minute (``metrics.hour_ist`` /
   ``metrics.minute_ist``, or top-level ``minute_ist``/``time_ist``),
@@ -96,7 +101,27 @@ _KOI_BITMAP = (
     ".TT...............",
 )
 
-# Koi colour variants, cycled through the school.
+# Turtle facing right: domed shell, head, flippers. 24x9 pixels.
+_TURTLE_BITMAP = (
+    ".......SSSSSS...........",
+    ".....SSSSSSSSSS.........",
+    "....SSSSSSSSSSSS........",
+    "...SSSSSSSSSSSSSSHEH....",
+    "...SSSSSSSSSSSSSSHHHHH..",
+    "....SSSSSSSSSSSS........",
+    ".....FFFF....FFFF.......",
+    "....FFFF......FFFF......",
+    "...FFF..........FFF.....",
+)
+_TURTLE_COLOURS = {
+    "S": "#3a7d5c",
+    "H": "#8fb573",
+    "E": "#12212f",
+    "F": "#2c6b4e",
+}
+
+# Koi colour variants, cycled through the school when a koi has no
+# language colour (generic fallback school only).
 _KOI_VARIANTS = (
     {"O": "#f2762e", "T": "#f59a56", "W": "#fff4e0", "R": "#d64533", "E": "#1d2733"},
     {"O": "#e63946", "T": "#f28482", "W": "#ffffff", "R": "#8d0801", "E": "#1d2733"},
@@ -302,6 +327,33 @@ def _lerp_colour(a, b, t):
         ga + (gb - ga) * t,
         ba + (bb - ba) * t,
     ))
+
+
+def _lighten_colour(colour, factor):
+    """Move a colour toward white by ``factor`` (0..1)."""
+    r, g, b = _hex_to_rgb(colour)
+    return _rgb_to_hex((
+        r + (255 - r) * factor,
+        g + (255 - g) * factor,
+        b + (255 - b) * factor,
+    ))
+
+
+def _koi_colours(entry, fallback_index):
+    """Palette for one koi: its language's GitHub colour if it has
+    one (body + patch in that colour, tail a lighter tint of it),
+    else one of the generic variants."""
+    colour = entry.get("color") if isinstance(entry, dict) else None
+    if isinstance(colour, str) and _HEX_COLOUR.match(colour.strip()):
+        base = colour.strip().lower()
+        return {
+            "O": base,
+            "T": _lighten_colour(base, 0.45),
+            "W": "#fff4e0",
+            "R": _darken_colour(base, 0.75),
+            "E": "#1d2733",
+        }
+    return _KOI_VARIANTS[fallback_index % len(_KOI_VARIANTS)]
 
 
 def _darken_colour(colour, factor):
@@ -542,12 +594,50 @@ def _normalise_state(state):
     whale_speed = _as_float(state.get("whale_speed"), 32.0)
     if whale_speed <= 0:
         whale_speed = 32.0
+    # Koi school: the state's own list (one entry per koi, with its
+    # language colour/share/scale) wins; otherwise a generic school
+    # of koi_count, as older states carry.
+    raw_school = state.get("koi_school")
+    koi_school = []
+    if isinstance(raw_school, list):
+        for entry in raw_school:
+            if not isinstance(entry, dict):
+                continue
+            scale = _clamp(_as_float(entry.get("scale"), 1.0), 0.5, 2.0)
+            koi_school.append(
+                {
+                    "language": entry.get("language")
+                    if isinstance(entry.get("language"), str)
+                    else None,
+                    "color": entry.get("color")
+                    if isinstance(entry.get("color"), str)
+                    else None,
+                    "share": _as_float(entry.get("share"), 0.0),
+                    "scale": scale,
+                }
+            )
+    koi_count = int(_clamp(_as_float(state.get("koi_count"), 3), 0, 16))
+    if not koi_school:
+        koi_school = [
+            {"language": None, "color": None, "share": 0.0, "scale": 1.0}
+            for _ in range(koi_count)
+        ]
+    else:
+        koi_count = len(koi_school)
     return {
         "label": label,
         "energy": _clamp(_as_float(state.get("energy"), 0.3), 0.0, 1.0),
         "whale_speed": _clamp(whale_speed, 4.0, 120.0),
-        "koi_count": int(_clamp(_as_float(state.get("koi_count"), 3), 0, 16)),
+        "koi_count": koi_count,
+        "koi_school": koi_school,
         "koi_gather": _clamp(_as_float(state.get("koi_gather"), 0.35), 0.0, 1.0),
+        "turtle_count": int(
+            _clamp(_as_float(state.get("turtle_count"), 2), 0, 8)
+        ),
+        "eel_count": int(_clamp(_as_float(state.get("eel_count"), 1), 0, 8)),
+        "plant_count": int(
+            _clamp(_as_float(state.get("plant_count"), 9), 0, 16)
+        ),
         "bubble_density": _clamp(
             _as_float(state.get("bubble_density"), 0.25), 0.0, 1.0
         ),
@@ -622,10 +712,27 @@ def _title_and_desc(state):
         )
     parts.append(
         f"The whale crosses every {_fmt(state['whale_speed'])} seconds; "
-        f"{state['koi_count']} koi swim below "
+        f"{state['koi_count']} koi swim the whole panel "
         f"(gather {_fmt(state['koi_gather'])}); "
+        f"{state['turtle_count']} turtles glide near the seafloor; "
+        f"{state['eel_count']} eels slither mid-water; "
         f"bubble density {_fmt(state['bubble_density'])}."
     )
+    languages = [
+        entry.get("language")
+        for entry in state["koi_school"]
+        if isinstance(entry, dict) and entry.get("language")
+    ]
+    if languages:
+        seen = []
+        for language in languages:
+            if language not in seen:
+                seen.append(language)
+        parts.append(
+            "Koi colours are the top languages by code bytes: "
+            + ", ".join(seen)
+            + "."
+        )
     metrics = state["metrics"]
     phrases = [
         f"{metrics[key]} {phrase}"
@@ -716,7 +823,7 @@ def _sky_and_orb(scene, rng):
     return parts
 
 
-def _water(scene, rng, energy):
+def _water(scene, rng, energy, plant_count=9):
     parts = [f'<rect x="0" y="{_HORIZON}" width="{_CANVAS_W}" '
              f'height="{_CANVAS_H - _HORIZON}" fill="url(#waterGradient)"/>']
     # Light rays slanting down from the surface (never in a storm).
@@ -741,7 +848,10 @@ def _water(scene, rng, energy):
             f'<ellipse class="rock" cx="{_fmt(x)}" cy="{_CANVAS_H - 14}" '
             f'rx="{_fmt(rx)}" ry="11" fill="{scene["silhouette"]}" opacity="0.7"/>'
         )
-    for _ in range(9):
+    # Seaweed: one stalk per ~20 public repos (state["plant_count"]),
+    # rooted in the seabed, swaying with its own phase so the bed
+    # never moves as a single sheet.
+    for _ in range(max(0, plant_count)):
         x = rng.uniform(24, _CANVAS_W - 24)
         height = rng.uniform(38, 78)
         dur = rng.uniform(3.2, 5.2) / (0.7 + energy * 0.6)
@@ -867,38 +977,254 @@ def _whale(state, scene):
     ]
 
 
+def _cubic_point(p0, p1, p2, p3, t):
+    """Point on a cubic Bezier at parameter ``t`` (0..1)."""
+    mt = 1.0 - t
+    return (
+        mt ** 3 * p0[0] + 3 * mt * mt * t * p1[0]
+        + 3 * mt * t * t * p2[0] + t ** 3 * p3[0],
+        mt ** 3 * p0[1] + 3 * mt * mt * t * p1[1]
+        + 3 * mt * t * t * p2[1] + t ** 3 * p3[1],
+    )
+
+
+def _spread_fracs(points, fracs):
+    """Nudge path fractions so no two t=0 positions coincide.
+
+    A fully gathered school is *supposed* to swim close — a real
+    school overlaps — but no two koi may start stacked on one point.
+    Deterministic repulsion: while any pair of t=0 centres is closer
+    than 55px, shift the later koi's fraction along its path.
+    ``points`` is a list of (p0, p1, p2, p3) path control points;
+    returns the adjusted fractions.
+    """
+    fracs = list(fracs)
+    positions = [
+        _cubic_point(*pts, frac) for pts, frac in zip(points, fracs)
+    ]
+    for _ in range(80):
+        worst = None
+        worst_dist = 55.0
+        for i in range(len(positions)):
+            for j in range(i + 1, len(positions)):
+                dx = positions[i][0] - positions[j][0]
+                dy = positions[i][1] - positions[j][1]
+                dist = math.hypot(dx, dy)
+                if dist < worst_dist:
+                    worst_dist = dist
+                    worst = j
+        if worst is None:
+            break
+        fracs[worst] = (fracs[worst] + 0.045) % 1.0
+        positions[worst] = _cubic_point(
+            *points[worst], fracs[worst]
+        )
+    return fracs
+
+
 def _koi_school(state, rng):
-    count = state["koi_count"]
+    """Koi swim the whole panel on their own paths.
+
+    Every koi gets a distinct SMIL ``animateMotion`` path across the
+    full 900px width — no two koi share a path, a speed, a direction
+    or a depth lane. Paths undulate gently (cubic Bezier, +/-20px);
+    direction alternates (right-to-left koi are flipped so they
+    still face where they swim); durations are distinct per koi and
+    scale with energy and the season tempo. ``koi_gather`` (merged
+    PRs) tightens the depth band the lanes are drawn from: a fully
+    gathered school swims a narrow band around the centre, a
+    scattered school uses the whole water column. Negative ``begin``
+    puts every koi mid-path on first paint, and the begin fractions
+    follow a golden-ratio spread so no two koi start on top of each
+    other. Each koi wears its language's GitHub colour and its size
+    scale from the state school; generic koi cycle the old variants.
+    """
+    school = state["koi_school"]
+    count = len(school)
     gather = state["koi_gather"]
     pixel = 4
     koi_w = len(_KOI_BITMAP[0]) * pixel
-    centre_x, centre_y = 450.0, 348.0
+    # Depth band: gather 0 -> whole water column (200..405);
+    # gather 1 -> a narrower band around the centre (290..380) — a
+    # school, not a pile: six lanes in 90px still read as separate
+    # depths, and the repulsion pass keeps the fish from stacking.
+    band_top = 200 + 90 * gather
+    band_bottom = 405 - 25 * gather
+    lanes = 6
+    # First pass: lanes, directions, durations, paths and golden-ratio
+    # begin fractions — then a deterministic repulsion pass so no two
+    # koi start stacked on one point (see _spread_fracs).
+    specs = []
+    for index, entry in enumerate(school):
+        scale = entry["scale"]
+        lane = index % lanes
+        lane_y = band_top + (band_bottom - band_top) * (
+            lane / (lanes - 1) if lanes > 1 else 0.5
+        )
+        y0 = _clamp(lane_y + rng.uniform(-8, 8), 195, 408)
+        reverse = index % 2 == 1
+        tempo = (0.7 + state["energy"] * 0.6) * _SEASON_SWIM.get(
+            state["season"], 1.0
+        )
+        dur = (24.0 + index * 1.7 + (index % 3) * 3.0) / tempo
+        frac = (index * 0.6180339887) % 1.0
+        u1 = rng.uniform(-20, 20)
+        u2 = rng.uniform(-20, 20)
+        if reverse:
+            p0 = (990.0, y0)
+            p1 = (660.0, y0 + u1)
+            p2 = (300.0, y0 + u2)
+            p3 = (-90.0, y0)
+        else:
+            p0 = (-90.0, y0)
+            p1 = (240.0, y0 + u1)
+            p2 = (600.0, y0 + u2)
+            p3 = (990.0, y0)
+        specs.append(
+            {
+                "entry": entry,
+                "scale": scale,
+                "reverse": reverse,
+                "dur": dur,
+                "frac": frac,
+                "points": (p0, p1, p2, p3),
+            }
+        )
+    fracs = _spread_fracs(
+        [spec["points"] for spec in specs],
+        [spec["frac"] for spec in specs],
+    )
+    for spec, frac in zip(specs, fracs):
+        spec["frac"] = frac
+        spec["begin"] = -spec["dur"] * frac
+    parts = []
+    for index, spec in enumerate(specs):
+        entry = spec["entry"]
+        scale = spec["scale"]
+        p0, p1, p2, p3 = spec["points"]
+        path = (
+            f"M {_fmt(p0[0])} {_fmt(p0[1])} "
+            f"C {_fmt(p1[0])} {_fmt(p1[1])}, {_fmt(p2[0])} {_fmt(p2[1])}, "
+            f"{_fmt(p3[0])} {_fmt(p3[1])}"
+        )
+        colours = _koi_colours(entry, index)
+        rects = "".join(_bitmap_rects(_KOI_BITMAP, colours, pixel, "koi-pixel"))
+        if spec["reverse"]:
+            inner_transform = (
+                f' transform="translate({_fmt(koi_w * scale)} 0) '
+                f'scale(-{_fmt(scale)} {_fmt(scale)})"'
+            )
+        else:
+            inner_transform = f' transform="scale({_fmt(scale)})"'
+        parts.append(
+            f'<g class="koi">'
+            f'<animateMotion dur="{_fmt(spec["dur"])}s" '
+            f'begin="{_fmt(spec["begin"])}s" '
+            f'repeatCount="indefinite" path="{path}"/>'
+            f'<g{inner_transform}>{rects}</g></g>'
+        )
+    return parts
+
+
+def _turtles(state, rng):
+    """Turtles: the repo fleet, gliding slowly near the seafloor.
+
+    One turtle per ~30 public repos (state["turtle_count"], 1..5).
+    Each glides the full width on its own straight, slow path
+    (55-90s per crossing — the slowest creatures in the panel),
+    at its own depth just above the sand, alternating direction,
+    negative begin so they are mid-glide on first paint.
+    """
+    count = state["turtle_count"]
+    pixel = 4
+    turtle_w = len(_TURTLE_BITMAP[0]) * pixel
     parts = []
     for index in range(count):
-        # Scattered home position, interpolated toward a school slot
-        # around the centre as koi_gather rises.
-        scatter_x = rng.uniform(50, _CANVAS_W - 130)
-        scatter_y = rng.uniform(292, 398)
-        slot_x = centre_x + ((index % 5) - 2) * 42 + rng.uniform(-8, 8)
-        slot_y = centre_y + ((index // 5) - 0.5) * 40 + rng.uniform(-6, 6)
-        x = _clamp(scatter_x * (1 - gather) + slot_x * gather, 16, _CANVAS_W - koi_w - 16)
-        y = _clamp(scatter_y * (1 - gather) + slot_y * gather, 282, 402)
-        flip = x > centre_x  # face back toward the middle of the panel
-        colours = _KOI_VARIANTS[index % len(_KOI_VARIANTS)]
-        rects = "".join(_bitmap_rects(_KOI_BITMAP, colours, pixel, "koi-pixel"))
-        swim_tempo = _SEASON_SWIM.get(state["season"], 1.0)
-        dur = (3.4 + (index % 4) * 0.7) / ((0.7 + state["energy"] * 0.6) * swim_tempo)
-        begin = -rng.uniform(0, dur)
-        swim = 16 if not flip else -16
-        inner_transform = (
-            f' transform="translate({koi_w} 0) scale(-1 1)"' if flip else ""
+        y = 384 + index * 7 + rng.uniform(-3, 3)
+        reverse = index % 2 == 1
+        dur = 55.0 + index * 8.0 + rng.uniform(0, 5)
+        frac = ((index * 0.6180339887) + 0.25) % 1.0
+        begin = -dur * frac
+        if reverse:
+            path = f"M 990 {_fmt(y)} L -110 {_fmt(y)}"
+        else:
+            path = f"M -110 {_fmt(y)} L 990 {_fmt(y)}"
+        rects = "".join(
+            _bitmap_rects(_TURTLE_BITMAP, _TURTLE_COLOURS, pixel, "turtle-pixel")
         )
+        if reverse:
+            inner_transform = (
+                f' transform="translate({_fmt(turtle_w)} 0) scale(-1 1)"'
+            )
+        else:
+            inner_transform = ""
         parts.append(
-            f'<g class="koi" transform="translate({_fmt(x)} {_fmt(y)})">'
+            f'<g class="turtle">'
+            f'<animateMotion dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+            f'repeatCount="indefinite" path="{path}"/>'
+            f'<g{inner_transform}>{rects}</g></g>'
+        )
+    return parts
+
+
+def _eels(state, rng):
+    """Eels: recent commits, slithering quickly mid-water.
+
+    One eel per ~500 commits in 7 days (state["eel_count"], 1..4).
+    Each eel is a chain of segments drawn on a sine wave, carried
+    along its own wavy path across the panel (9-15s per crossing)
+    with a fast side-to-side wiggle, at its own depth, negative
+    begin so they are mid-slither on first paint.
+    """
+    count = state["eel_count"]
+    parts = []
+    for index in range(count):
+        y = 225 + index * 32 + rng.uniform(-8, 8)
+        reverse = index % 2 == 1
+        dur = 9.0 + index * 1.9 + rng.uniform(0, 1.5)
+        frac = ((index * 0.6180339887) + 0.5) % 1.0
+        begin = -dur * frac
+        # Wavy path: two S-curves across the panel.
+        if reverse:
+            path = (
+                f"M 980 {_fmt(y)} "
+                f"C 760 {_fmt(y - 26)}, 620 {_fmt(y + 26)}, 450 {_fmt(y)} "
+                f"S 140 {_fmt(y - 26)}, -80 {_fmt(y)}"
+            )
+        else:
+            path = (
+                f"M -80 {_fmt(y)} "
+                f"C 140 {_fmt(y + 26)}, 280 {_fmt(y - 26)}, 450 {_fmt(y)} "
+                f"S 760 {_fmt(y + 26)}, 980 {_fmt(y)}"
+            )
+        # Sine-wave body: 12 segments, 6px each, alternating up/down.
+        segments = []
+        for step in range(12):
+            offset_y = 6 * math.sin(step * math.pi / 3)
+            shade = "#5b4a8a" if step % 2 == 0 else "#6e5aa5"
+            segments.append(
+                f'<rect x="{step * 6}" y="{_fmt(offset_y)}" width="7" '
+                f'height="6" fill="{shade}"/>'
+            )
+        # Head + eye at the leading end.
+        segments.append(
+            '<rect x="70" y="-2" width="8" height="9" fill="#4a3a75"/>'
+            '<rect x="74" y="0" width="3" height="3" fill="#f4f1de"/>'
+        )
+        body = "".join(segments)
+        if reverse:
+            body_transform = ' transform="translate(78 0) scale(-1 1)"'
+        else:
+            body_transform = ""
+        wiggle_dur = 1.1 + index * 0.15
+        parts.append(
+            f'<g class="eel">'
+            f'<animateMotion dur="{_fmt(dur)}s" begin="{_fmt(begin)}s" '
+            f'repeatCount="indefinite" path="{path}"/>'
             f'<g><animateTransform attributeName="transform" type="translate" '
-            f'values="0 0;{swim} -5;0 0" dur="{_fmt(dur)}s" '
-            f'begin="{_fmt(begin)}s" repeatCount="indefinite"/>'
-            f'<g{inner_transform}>{rects}</g></g></g>'
+            f'values="0 0;0 -5;0 0" dur="{_fmt(wiggle_dur)}s" '
+            f'repeatCount="indefinite"/>'
+            f'<g{body_transform}>{body}</g></g></g>'
         )
     return parts
 
@@ -1231,9 +1557,11 @@ def render_svg(state, width=900, height=450):
 
     scene = []
     scene += _sky_and_orb(scene_colours, rng)
-    scene += _water(scene_colours, rng, state["energy"])
+    scene += _water(scene_colours, rng, state["energy"], state["plant_count"])
     scene += _bubbles_and_plankton(state, rng)
     scene += _koi_school(state, rng)
+    scene += _turtles(state, rng)
+    scene += _eels(state, rng)
     scene += _whale(state, scene_colours)
     scene += _surface(scene_colours, state["storm"], state["energy"])
     scene += _season_particles(state, scene_colours, rng)

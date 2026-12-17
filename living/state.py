@@ -15,8 +15,30 @@ Mapping summary (artistic, but fixed and documented here):
   energy down to 14s at full energy, driven by energy alone so the storm
   flag stays an honest CI signal rather than a speed knob.
 - ``koi_gather`` comes from ``merged_prs_7d``, saturating at 5 merges.
-- ``koi_count`` is a baseline school of 3 plus one koi per open PR,
-  capped at 10, so open work is visible in the panel.
+- ``koi_count`` / ``koi_school`` come from the live language mix
+  (``language_mix``: name/colour/bytes/share, re-fetched from GitHub
+  every generation — never hardcoded): the top languages each get
+  koi — share >= 15% gets 3, >= 5% gets 2, otherwise 1 — capped at
+  8 languages / 12 koi, each koi coloured with GitHub's language
+  colour and sized by share (0.7x at a trace up to 1.6x for a
+  dominant language). Without a language mix the school falls back
+  to generic koi, 3 + 1 per open PR capped at 10, and the legend
+  says so — the fallback is visible, never silent.
+- ``turtle_count`` comes from ``public_repos``: 1 turtle per 30
+  public repos, clamped 1..5 — turtles are the repo fleet, slow.
+- ``eel_count`` comes from ``commits_7d``: 1 eel per 500 commits in
+  7 days, clamped 1..4 — eels are recent commits, quick.
+- ``plant_count`` comes from ``public_repos``: 1 seaweed stalk per
+  20 public repos, clamped 3..9 — plants are repos rooted in the
+  seabed (fallback 9 when the repo count is unknown).
+- ``legend`` is a plain-language dict naming what each creature
+  stands for, with the actual numbers behind it, so the demo page
+  and README can show it without re-deriving anything.
+- ``generated_at_utc`` / ``generated_at_ist`` are NOT computed here:
+  the CLI stamps them at generation time (real wall-clock, never a
+  preview --time/--date). ``staleness_minutes(state, now=None)``
+  reads ``generated_at_utc`` and returns the age in minutes, or
+  ``None`` when the stamp is missing/unparseable.
 - ``bubble_density`` comes from ``contributions_7d``, saturating at 80.
 - ``palette`` comes from ``hour_ist`` + ``minute_ist``: 5:00-8:59 dawn,
   9:00-16:59 day, 17:00-19:59 dusk, anything else night. ``time_of_day``
@@ -50,6 +72,9 @@ simulated all the way into ``state.json``.
 
 from __future__ import annotations
 
+import re
+from datetime import datetime, timezone
+
 from living.festivals import active_festival
 
 # Commits in 7 days at which energy saturates (contract: "~60").
@@ -68,6 +93,153 @@ WHALE_FASTEST_SECONDS = 14.0
 # Label thresholds on commits_7d (storm overrides regardless).
 ACTIVE_MIN_COMMITS = 10
 BUSY_MIN_COMMITS = 30
+
+# Koi school from the live language mix: top languages, each sized
+# and counted by share. A language at >=15% gets 3 koi, >=5% gets 2,
+# anything smaller gets 1; at most 8 languages and 12 koi total.
+KOI_MAX_LANGUAGES = 8
+KOI_MAX_TOTAL = 12
+KOI_SHARE_THREE = 0.15
+KOI_SHARE_TWO = 0.05
+KOI_SCALE_MIN = 0.7
+KOI_SCALE_MAX = 1.6
+# Turtles: 1 per 30 public repos, 1..5. Eels: 1 per 500 commits in
+# 7 days, 1..4. Plants: 1 seaweed stalk per 20 public repos, 3..9.
+TURTLE_PER_REPOS = 30
+TURTLE_MIN = 1
+TURTLE_MAX = 5
+EEL_PER_COMMITS = 500
+EEL_MIN = 1
+EEL_MAX = 4
+PLANT_PER_REPOS = 20
+PLANT_MIN = 3
+PLANT_MAX = 9
+PLANT_FALLBACK = 9
+TURTLE_FALLBACK = 2
+
+_GENERATED_AT_RE = re.compile(
+    r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?"
+    r"(Z|[+-]\d{2}:?\d{2})?$"
+)
+
+
+def staleness_minutes(state, now=None) -> float | None:
+    """Age of a generated state in minutes, or ``None`` if unknown.
+
+    Reads ``state["generated_at_utc"]`` (ISO-8601, written by the CLI
+    at generation time). Returns ``None`` when the stamp is missing
+    or unparseable — a state without a stamp is of unknown age, and
+    callers must say so rather than claim it is fresh. ``now`` is an
+    injectable aware datetime (UTC) for tests; defaults to now.
+    """
+    if not isinstance(state, dict):
+        return None
+    stamp = state.get("generated_at_utc")
+    if not isinstance(stamp, str) or not _GENERATED_AT_RE.match(stamp.strip()):
+        return None
+    try:
+        generated = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if generated.tzinfo is None:
+        generated = generated.replace(tzinfo=timezone.utc)
+    if now is None:
+        now = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    return (now - generated).total_seconds() / 60.0
+
+
+def _koi_scale(share: float) -> float:
+    """Koi size multiplier from a language share (0..1)."""
+    share = max(0.0, min(0.6, share))
+    return round(KOI_SCALE_MIN + share * (KOI_SCALE_MAX - KOI_SCALE_MIN) / 0.6, 2)
+
+
+def _koi_count_for_share(share: float) -> int:
+    if share >= KOI_SHARE_THREE:
+        return 3
+    if share >= KOI_SHARE_TWO:
+        return 2
+    return 1
+
+
+def _clean_language_mix(raw) -> list[dict]:
+    """Normalise an activity ``language_mix`` into sorted entries.
+
+    Each entry keeps ``language`` (str), ``color`` (``#rrggbb`` or
+    ``None``), ``bytes`` (int >= 0) and ``share`` (0..1). Entries
+    without a usable name are dropped; shares are re-derived from
+    bytes when they do not sum to ~1 (a snapshot may carry stale
+    shares), and the list is sorted by bytes descending. Returns []
+    when nothing usable is present.
+    """
+    if not isinstance(raw, (list, tuple)):
+        return []
+    entries = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("language")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        raw_bytes = item.get("bytes", 0)
+        if isinstance(raw_bytes, bool) or not isinstance(raw_bytes, (int, float)):
+            continue
+        colour = item.get("color")
+        if not isinstance(colour, str) or not re.fullmatch(
+            r"#[0-9a-fA-F]{6}", colour.strip()
+        ):
+            colour = None
+        entries.append(
+            {
+                "language": name.strip(),
+                "color": colour.lower() if colour else None,
+                "bytes": max(0, int(raw_bytes)),
+            }
+        )
+    entries.sort(key=lambda entry: -entry["bytes"])
+    total = sum(entry["bytes"] for entry in entries)
+    for entry in entries:
+        entry["share"] = round(entry["bytes"] / total, 4) if total else 0.0
+    return entries
+
+
+def _koi_school(language_mix: list[dict], open_prs: int) -> tuple[list[dict], bool]:
+    """Build the koi school from a cleaned language mix.
+
+    Returns (school, from_languages): each school entry is
+    ``{"language", "color", "share", "scale"}`` — one entry per koi,
+    so a dominant language appears several times. With no usable
+    language mix the school is generic (``language``/``color`` None)
+    with the old baseline+open-PRs count, and ``from_languages`` is
+    False so the legend can say so honestly.
+    """
+    if not language_mix:
+        count = min(KOI_MAX_COUNT, KOI_BASE_COUNT + open_prs)
+        school = [
+            {"language": None, "color": None, "share": None, "scale": 1.0}
+            for _ in range(count)
+        ]
+        return school, False
+    school = []
+    for entry in language_mix[:KOI_MAX_LANGUAGES]:
+        for _ in range(_koi_count_for_share(entry["share"])):
+            if len(school) >= KOI_MAX_TOTAL:
+                break
+            school.append(
+                {
+                    "language": entry["language"],
+                    "color": entry["color"],
+                    "share": entry["share"],
+                    "scale": _koi_scale(entry["share"]),
+                }
+            )
+        if len(school) >= KOI_MAX_TOTAL:
+            break
+    if not school:  # every share was 0 (empty account): one generic koi
+        school = [{"language": None, "color": None, "share": None, "scale": 1.0}]
+    return school, True
 
 _COUNT_FIELDS = (
     "commits_7d",
@@ -182,10 +354,81 @@ def compute_state(activity: dict) -> dict:
     koi_gather = _clamp01(
         counts["merged_prs_7d"] / KOI_GATHER_SATURATION_MERGES
     )
-    koi_count = min(KOI_MAX_COUNT, KOI_BASE_COUNT + counts["open_prs"])
+    language_mix = _clean_language_mix(activity.get("language_mix"))
+    koi_school, koi_from_languages = _koi_school(
+        language_mix, counts["open_prs"]
+    )
+    koi_count = len(koi_school)
+    public_repos = _count(activity, "public_repos")
+    turtle_count = (
+        min(TURTLE_MAX, max(TURTLE_MIN, public_repos // TURTLE_PER_REPOS))
+        if public_repos > 0
+        else TURTLE_FALLBACK
+    )
+    eel_count = min(
+        EEL_MAX, max(EEL_MIN, commits // EEL_PER_COMMITS)
+    )
+    plant_count = (
+        min(PLANT_MAX, max(PLANT_MIN, public_repos // PLANT_PER_REPOS))
+        if public_repos > 0
+        else PLANT_FALLBACK
+    )
     bubble_density = _clamp01(
         counts["contributions_7d"] / BUBBLE_SATURATION_CONTRIBUTIONS
     )
+
+    # Plain-language legend, with the actual numbers, so the demo
+    # page and README can show what each creature stands for without
+    # re-deriving anything.
+    if koi_from_languages:
+        koi_summary = ", ".join(
+            f"{entry['language']} {entry['share'] * 100:.1f}%"
+            for entry in language_mix[:KOI_MAX_LANGUAGES]
+            if entry["share"] > 0
+        ) or "no language bytes yet"
+        koi_legend = (
+            f"Koi are the top languages by code bytes ({koi_summary}); "
+            f"a koi wears its language's GitHub colour and its size "
+            f"grows with its share — {koi_count} koi in the water."
+        )
+    else:
+        koi_legend = (
+            "Koi are the top languages by code bytes, but no language "
+            f"mix was supplied, so {koi_count} generic koi swim instead "
+            f"(baseline 3 + 1 per open PR)."
+        )
+    legend = {
+        "whale": (
+            f"Whale speed is total activity: {commits} commits in 7 days "
+            f"→ crossing in {whale_speed:.0f}s (48s at zero energy, 14s "
+            f"at full energy)."
+        ),
+        "koi": koi_legend,
+        "turtles": (
+            f"Turtles are the repo fleet: {turtle_count} slow turtles, "
+            f"1 per 30 public repos ({public_repos} public repos)."
+            if public_repos > 0
+            else f"Turtles are the repo fleet: {turtle_count} slow turtles "
+            "(public repo count unknown, so the fallback school swims)."
+        ),
+        "eels": (
+            f"Eels are recent commits: {eel_count} quick eels, 1 per 500 "
+            f"commits in 7 days ({commits} commits)."
+        ),
+        "plants": (
+            f"Seaweed is repos rooted in the seabed: {plant_count} stalks, "
+            f"1 per 20 public repos ({public_repos} public repos)."
+            if public_repos > 0
+            else f"Seaweed is repos rooted in the seabed: {plant_count} "
+            "stalks (public repo count unknown, so the fallback bed grows)."
+        ),
+        "clock": (
+            "Clock is real IST time: the sky, sun and moon follow the "
+            "hour and minute. The panel is a snapshot — regenerated "
+            "every 15 minutes — while the demo page's clock ticks live "
+            "every second."
+        ),
+    }
 
     metrics = {
         "commits_7d": commits,
@@ -193,6 +436,7 @@ def compute_state(activity: dict) -> dict:
         "merged_prs_7d": counts["merged_prs_7d"],
         "open_prs": counts["open_prs"],
         "failing_ci_repos": counts["failing_ci_repos"],
+        "public_repos": public_repos,
         "hour_ist": hour_ist,
         "minute_ist": minute_ist,
         "month": month,
@@ -214,7 +458,13 @@ def compute_state(activity: dict) -> dict:
         "energy": round(energy, 4),
         "whale_speed": round(whale_speed, 2),
         "koi_count": koi_count,
+        "koi_school": koi_school,
         "koi_gather": round(koi_gather, 4),
+        "turtle_count": turtle_count,
+        "eel_count": eel_count,
+        "plant_count": plant_count,
+        "language_mix": language_mix[:10],
+        "legend": legend,
         "bubble_density": round(bubble_density, 4),
         "palette": _palette(hour_ist),
         "time_of_day": time_of_day,

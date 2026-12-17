@@ -15,26 +15,43 @@ screenshots/GIF, Pages, final verification.
 ## Activity input (dict, all optional, defaults 0)
 `commits_7d`, `contributions_7d`, `merged_prs_7d`, `open_prs`,
 `failing_ci_repos`, `hour_ist` (0-23), `minute_ist` (0-59),
-`month` (1-12), `day_of_month` (1-31, alias `day`), `year`, `username`.
+`month` (1-12), `day_of_month` (1-31, alias `day`), `year`, `username`,
+`language_mix` (list of `{language, color, bytes, share}`, re-fetched
+from GitHub — never hardcoded), `public_repos`, `total_repos`.
 
 ## State (living.state.compute_state(activity) -> dict)
 Keys: `label` (calm|active|busy|storm), `energy` 0..1, `whale_speed`
-(seconds per crossing, lower=faster), `koi_count` int, `koi_gather` 0..1,
-`bubble_density` 0..1, `palette` (dawn|day|dusk|night), `time_of_day`
-(same phase name as `palette`, from hour + minute), `time_ist`
-(`"HH:MM"` IST clock string), `minute_ist` (0-59), `season`
+(seconds per crossing, lower=faster), `koi_count` int, `koi_school`
+(one entry per koi: `{language, color, share, scale}`), `koi_gather` 0..1,
+`turtle_count` int, `eel_count` int, `plant_count` int,
+`language_mix` (top 10, cleaned + re-derived shares), `legend`
+(plain-language dict naming what each creature stands for, with the
+actual numbers), `bubble_density` 0..1, `palette` (dawn|day|dusk|night),
+`time_of_day` (same phase name as `palette`, from hour + minute),
+`time_ist` (`"HH:MM"` IST clock string), `minute_ist` (0-59), `season`
 (winter|spring|summer|monsoon|autumn — India-aware), `festival` (active
 festival entry from the fixed table, or null), `festival_window`
 (its +/-2-day active window, or null), `storm` bool,
-`metrics` (echo of inputs, incl. `minute_ist`), `simulated` bool.
+`metrics` (echo of inputs, incl. `minute_ist` and `public_repos`),
+`simulated` bool. `generated_at_utc` / `generated_at_ist` are NOT
+computed here: the CLI stamps them at generation time (real wall-clock,
+never a preview --time/--date); `living.state.staleness_minutes(state,
+now=None)` reads `generated_at_utc` and returns the age in minutes,
+or None when the stamp is missing/unparseable.
 Rules: energy from commits_7d (0→0.15 floor, saturates ~60); koi gather
-from merged_prs_7d; bubbles from contributions_7d; storm iff
-failing_ci_repos>0 (label storm overrides); palette/time_of_day from
-hour_ist + minute_ist, minute-exact (05:00-08:59 dawn, 09:00-16:59 day,
-17:00-19:59 dusk, else night); season from month
-(12-2 winter, 3-4 spring, 5-6 summer, 7-9 monsoon, 10-11 autumn —
-spring is real, summer narrowed; amended from the original four-season
-mapping). Deterministic, pure.
+from merged_prs_7d; koi school from the live language mix (top 8
+languages: share >=15% -> 3 koi, >=5% -> 2, else 1; cap 12 koi; size
+scale 0.7x at a trace to 1.6x for a dominant language; without a mix,
+generic koi, 3 + 1 per open PR capped at 10, and the legend says so);
+turtles from public_repos (1 per 30, 1..5, fallback 2 when unknown);
+eels from commits_7d (1 per 500, 1..4); plants from public_repos
+(1 per 20, 3..9, fallback 9 when unknown); bubbles from
+contributions_7d; storm iff failing_ci_repos>0 (label storm overrides);
+palette/time_of_day from hour_ist + minute_ist, minute-exact
+(05:00-08:59 dawn, 09:00-16:59 day, 17:00-19:59 dusk, else night);
+season from month (12-2 winter, 3-4 spring, 5-6 summer, 7-9 monsoon,
+10-11 autumn — spring is real, summer narrowed; amended from the
+original four-season mapping). Deterministic, pure.
 Festival: fixed table in `living/festivals.json` (2025-2027 explicit
 dates; lunar festivals are looked up, NOT computed; lunar dates are
 flagged `approximate` and can shift ~1 day with moon sighting /
@@ -70,7 +87,13 @@ mappings). A festival overrides the season accent with its own
 colours/particles, but never hides storm rain.
 Deterministic for identical state. Valid XML. Includes
 `<title>`/`<desc>` describing state + metrics for accessibility.
-Whale animation duration = whale_speed; koi positions cluster by koi_gather.
+Whale animation duration = whale_speed; each koi swims the whole panel
+on its own SMIL animateMotion path (distinct path, speed, direction
+and depth lane; no two share a path), in its language's GitHub colour
+at its share size; koi_gather tightens the depth band they swim in,
+and a deterministic repulsion pass keeps no two koi stacked on one
+point at t=0; turtles glide near the seafloor on slow straight paths,
+eels slither mid-water on wavy paths; seaweed count = plant_count.
 
 ## Fetch (living.fetch.fetch_activity(username, token=None) -> dict)
 Real data only: GraphQL contributionsCollection (last 7 days:
@@ -79,6 +102,11 @@ totalIssueContributions; contribution calendar sum), merged PRs last 7d
 via search API, failing CI: list user's public repos (bounded, most
 recently pushed 15), latest workflow run per repo conclusion=failure
 counts. hour_ist/minute_ist/month/day_of_month/year from current Asia/Kolkata time.
+Language mix: GraphQL repositories+languages, paginated, bounded
+to 3 pages / 300 repos; bytes per language aggregated across public
+repos, shares re-derived from bytes, sorted by bytes desc; returns
+language_mix + public_repos + total_repos. A failure here fails the
+whole generation — the panel never falls back to a stale hardcoded mix.
 Network errors raise; never fabricate. Token from env GITHUB_TOKEN if present.
 
 ## CLI (python -m living)
@@ -91,6 +119,9 @@ Network errors raise; never fabricate. Token from env GITHUB_TOKEN if present.
   previews; bad `--time` fails, exit 2, before any fetch.)
 - Exit 0 ok, 2 usage/input error, 1 runtime failure.
 - Preset generation writes simulated:true into state.json.
+- Every generation stamps `generated_at_utc` (ISO Z) and
+  `generated_at_ist` with the real wall-clock time — never the preview
+  --time/--date, which only change the panel's clock.
 
 ## Seasons & festivals (slices A+B+C, one canonical table)
 - `living.state` maps months to five real India seasons (12-2 winter,
@@ -132,15 +163,19 @@ Static, no external resources. Shows real current panel
 (../assets/living.svg + state.json readout) and preset previews
 (../assets/presets/<name>.svg) clearly labelled "simulated preview".
 A live clock card shows the current IST time, its phase and the time
-until the next phase change, ticks every minute, re-fetches state.json
+until the next phase change, ticks every second, re-fetches state.json
 each minute and reloads the panel when the generated hour changes;
 a small live sky strip (gradient + sun/moon on its arc) is re-rendered
-client-side from the visitor's local IST time every minute, with
+client-side from the visitor's local IST time every second, with
 simulated time buttons (06:00 / 12:00 / 18:30 / 23:00) labelled as
 simulated. The profile panel itself stays a static SVG — the demo
-says so honestly.
+says so honestly, and shows "generated X min ago" from
+`generated_at_utc` (updated every minute; a state with no stamp says
+so instead of pretending to be fresh).
 The state readout shows season and, when present, festival
-(name/region/date) rows, and tolerates state with neither.
+(name/region/date) rows, and tolerates state with neither. A legend
+section renders `state.json`'s `legend` dict plus the live language
+mix with GitHub colour swatches.
 A "Seasons & festivals" section offers a 5-season selector and a
 festival selector (data table mirrors the canonical 20 festivals in
 `living/festivals.json`) that
@@ -150,11 +185,18 @@ each labelled "simulated preview"; a missing file gets an honest
 Loading state first, never blank. Keyboard accessible.
 
 ## Refresh workflow
-Schedule every hour + manual dispatch: run generator --fetch, commit
-assets/living.svg + assets/state.json only if changed, honest bot message.
-Hourly (not 6-hourly) so the panel's clock never goes stale by more
-than an hour; the profile SVG itself is still a static snapshot between
-refreshes — a GitHub README image cannot tick live (see README).
+Schedule every 15 minutes + manual dispatch: run generator --fetch,
+commit assets/living.svg + assets/state.json only if changed, honest
+bot message. Fifteen minutes (not hourly): GitHub scheduled runs are
+best-effort and were observed skipping hours on 2026-12-17 (5h/9h
+gaps), which left the panel's clock hours stale; a 15-minute cadence
+bounds any single missed run. A second workflow, staleness-watch
+(schedule twice an hour + manual dispatch), reads the committed
+state.json from main and dispatches the refresh workflow only when
+its generated_at_utc stamp is older than 45 minutes (or missing);
+it never generates or commits anything itself. The profile SVG itself
+is still a static snapshot between refreshes — a GitHub README image
+cannot tick live (see README).
 CI workflow: unittest on Python 3.10 + 3.12 (scaffold-provided).
 
 ## Verification bar

@@ -594,6 +594,18 @@ def _generate(args: argparse.Namespace) -> int:
     if not svg.endswith("\n"):
         svg += "\n"
 
+    # Generation timestamp: the real wall-clock time this state was
+    # generated, never the preview --time/--date. It is what the
+    # refresh workflow's staleness watchdog and the demo page's
+    # "generated X min ago" line read — a preview that pretended to
+    # be generated now would lie about freshness.
+    generated_utc = datetime.datetime.now(datetime.timezone.utc)
+    generated_ist = generated_utc.astimezone(
+        datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+    )
+    state["generated_at_utc"] = generated_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    state["generated_at_ist"] = generated_ist.strftime("%Y-%m-%d %H:%M IST")
+
     try:
         state_text = json.dumps(state, indent=2, sort_keys=True) + "\n"
     except (TypeError, ValueError) as exc:

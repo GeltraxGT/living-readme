@@ -10,12 +10,14 @@ from unittest import mock
 from living.fetch import (
     FetchError,
     fetch_activity,
+    fetch_language_mix,
     latest_run_failed,
     parse_contributions,
+    parse_language_mix,
     parse_search_count,
     public_repo_names,
 )
-from living.state import PRESETS, compute_state
+from living.state import PRESETS, compute_state, staleness_minutes
 
 
 def activity(**overrides):
@@ -44,6 +46,15 @@ class TestDefaultsAndShape(unittest.TestCase):
         self.assertFalse(state["simulated"])
         self.assertEqual(state["koi_count"], 3)
         self.assertEqual(state["koi_gather"], 0.0)
+        self.assertEqual(state["turtle_count"], 2)  # repo count unknown
+        self.assertEqual(state["eel_count"], 1)  # 0 commits -> floor
+        self.assertEqual(state["plant_count"], 9)  # repo count unknown
+        self.assertEqual(state["language_mix"], [])
+        self.assertEqual(
+            set(state["legend"]),
+            {"whale", "koi", "turtles", "eels", "plants", "clock"},
+        )
+        self.assertIn("generic koi", state["legend"]["koi"])
         self.assertEqual(state["bubble_density"], 0.0)
         self.assertEqual(
             state["metrics"],
@@ -53,6 +64,7 @@ class TestDefaultsAndShape(unittest.TestCase):
                 "merged_prs_7d": 0,
                 "open_prs": 0,
                 "failing_ci_repos": 0,
+                "public_repos": 0,
                 "hour_ist": 0,
                 "minute_ist": 0,
                 "month": 12,
@@ -66,7 +78,9 @@ class TestDefaultsAndShape(unittest.TestCase):
         self.assertEqual(
             set(compute_state(activity())),
             {
-                "label", "energy", "whale_speed", "koi_count", "koi_gather",
+                "label", "energy", "whale_speed", "koi_count", "koi_school",
+                "koi_gather", "turtle_count", "eel_count", "plant_count",
+                "language_mix", "legend",
                 "bubble_density", "palette", "season", "festival",
                 "festival_window", "storm", "metrics", "simulated",
                 "minute_ist", "time_ist", "time_of_day",
@@ -152,6 +166,171 @@ class TestKoiAndBubbles(unittest.TestCase):
         self.assertEqual(compute_state(activity(open_prs=0))["koi_count"], 3)
         self.assertEqual(compute_state(activity(open_prs=4))["koi_count"], 7)
         self.assertEqual(compute_state(activity(open_prs=99))["koi_count"], 10)
+
+
+class TestLanguageMixCreatures(unittest.TestCase):
+    """Koi from the live language mix; turtles/eels/plants from counts."""
+
+    MIX = [
+        {"language": "TypeScript", "color": "#3178C6", "bytes": 5650, "share": 0.565},
+        {"language": "Python", "color": "#3572A5", "bytes": 2080, "share": 0.208},
+        {"language": "JavaScript", "color": "#F1E05A", "bytes": 800, "share": 0.08},
+        {"language": "HTML", "color": "#E34C26", "bytes": 540, "share": 0.054},
+        {"language": "Dart", "color": "#00B4AB", "bytes": 250, "share": 0.025},
+        {"language": "Go", "color": "#00ADD8", "bytes": 230, "share": 0.023},
+        {"language": "CSS", "color": "#663399", "bytes": 190, "share": 0.019},
+        {"language": "Swift", "color": "#F05138", "bytes": 60, "share": 0.006},
+    ]
+
+    def state(self, **overrides):
+        base = dict(
+            activity(
+                commits_7d=2141,
+                merged_prs_7d=584,
+                public_repos=163,
+                language_mix=self.MIX,
+            )
+        )
+        base.update(overrides)
+        return compute_state(base)
+
+    def test_koi_tiers_by_share(self):
+        school = self.state()["koi_school"]
+        counts = {}
+        for koi in school:
+            counts[koi["language"]] = counts.get(koi["language"], 0) + 1
+        # >=15% -> 3 koi, >=5% -> 2, smaller -> 1; total capped at 12,
+        # so the two smallest languages get no koi at all.
+        self.assertEqual(counts["TypeScript"], 3)
+        self.assertEqual(counts["Python"], 3)
+        self.assertEqual(counts["JavaScript"], 2)
+        self.assertEqual(counts["HTML"], 2)
+        self.assertEqual(counts["Dart"], 1)
+        self.assertEqual(counts["Go"], 1)
+        self.assertNotIn("CSS", counts)
+        self.assertNotIn("Swift", counts)
+        self.assertEqual(len(school), 12)
+        self.assertEqual(self.state()["koi_count"], 12)
+
+    def test_koi_colours_and_sizes_follow_share(self):
+        school = self.state()["koi_school"]
+        by_language = {koi["language"]: koi for koi in school}
+        self.assertEqual(by_language["TypeScript"]["color"], "#3178c6")
+        self.assertEqual(by_language["Python"]["color"], "#3572a5")
+        # Dominant language swims biggest; a trace language smallest.
+        self.assertGreater(
+            by_language["TypeScript"]["scale"], by_language["Python"]["scale"]
+        )
+        self.assertGreater(
+            by_language["Python"]["scale"], by_language["Go"]["scale"]
+        )
+        self.assertTrue(
+            all(0.7 <= koi["scale"] <= 1.6 for koi in school)
+        )
+
+    def test_language_mix_echo_shares_sum_to_one(self):
+        state = self.state()
+        total = sum(entry["share"] for entry in state["language_mix"])
+        self.assertAlmostEqual(total, 1.0, places=3)
+        self.assertEqual(
+            [entry["language"] for entry in state["language_mix"]],
+            ["TypeScript", "Python", "JavaScript", "HTML",
+             "Dart", "Go", "CSS", "Swift"],
+        )
+
+    def test_turtles_from_public_repos(self):
+        self.assertEqual(self.state()["turtle_count"], 5)  # 163 // 30
+        self.assertEqual(
+            self.state(public_repos=29)["turtle_count"], 1)
+        self.assertEqual(
+            self.state(public_repos=0)["turtle_count"], 2)  # unknown -> fallback
+        self.assertIn("163 public repos", self.state()["legend"]["turtles"])
+
+    def test_eels_from_recent_commits(self):
+        self.assertEqual(self.state()["eel_count"], 4)  # 2141 // 500
+        self.assertEqual(self.state(commits_7d=499)["eel_count"], 1)
+        self.assertEqual(self.state(commits_7d=1500)["eel_count"], 3)
+        self.assertIn("2141 commits", self.state()["legend"]["eels"])
+
+    def test_plants_from_public_repos(self):
+        self.assertEqual(self.state()["plant_count"], 8)  # 163 // 20
+        self.assertEqual(self.state(public_repos=40)["plant_count"], 3)
+        self.assertIn("8 stalks", self.state()["legend"]["plants"])
+
+    def test_legend_names_every_creature(self):
+        legend = self.state()["legend"]
+        # Shares are re-derived from bytes (5650/9800), not the
+        # rounded shares the snapshot carried.
+        self.assertIn("TypeScript 57.6%", legend["koi"])
+        self.assertIn("Whale speed", legend["whale"])
+        self.assertIn("15 minutes", legend["clock"])
+
+
+class TestStaleness(unittest.TestCase):
+    def test_staleness_minutes_from_stamp(self):
+        now = datetime(2026, 12, 17, 6, 0, tzinfo=timezone.utc)
+        state = {"generated_at_utc": "2026-12-17T05:13:00Z"}
+        self.assertAlmostEqual(staleness_minutes(state, now), 47.0)
+        fresh = {"generated_at_utc": "2026-12-17T05:59:30Z"}
+        self.assertAlmostEqual(staleness_minutes(fresh, now), 0.5)
+
+    def test_staleness_unknown_without_stamp(self):
+        now = datetime(2026, 12, 17, 6, 0, tzinfo=timezone.utc)
+        self.assertIsNone(staleness_minutes({}, now))
+        self.assertIsNone(
+            staleness_minutes({"generated_at_utc": "not-a-date"}, now))
+        self.assertIsNone(staleness_minutes(None, now))
+
+
+class TestLanguageMixFetch(unittest.TestCase):
+    def test_parse_language_mix_aggregates_and_skips_private(self):
+        page = parse_language_mix(LANGUAGES_PAYLOAD)
+        self.assertEqual(page["total_repos"], 4)
+        self.assertEqual(page["public_repos"], 3)  # private + empty excluded
+        self.assertEqual(page["languages"]["Python"]["bytes"], 1200)
+        self.assertNotIn("Secret", page["languages"])
+        self.assertFalse(page["has_next_page"])
+
+    def test_parse_language_mix_errors_raise(self):
+        with self.assertRaises(FetchError):
+            parse_language_mix({"errors": [{"message": "nope"}]})
+        with self.assertRaises(FetchError):
+            parse_language_mix({"data": {"user": None}})
+
+    def test_fetch_language_mix_shares_sum_to_one(self):
+        mix = fetch_language_mix(
+            "GeltraxGT", token="t", transport=FakeTransport())
+        self.assertAlmostEqual(
+            sum(entry["share"] for entry in mix["languages"]), 1.0)
+        self.assertEqual(mix["languages"][0]["language"], "Python")
+        self.assertEqual(mix["public_repos"], 3)
+        self.assertEqual(mix["total_repos"], 4)
+        self.assertEqual(mix["total_bytes"], 1400)
+
+    def test_fetch_language_mix_paginates_and_bounds(self):
+        pages = [
+            {
+                "data": {"user": {"repositories": {
+                    "totalCount": 250,
+                    "pageInfo": {"hasNextPage": True, "endCursor": f"c{i}"},
+                    "nodes": [{"isPrivate": False, "languages": {"edges": [
+                        {"size": 10, "node": {"name": "Go", "color": "#00ADD8"}}
+                    ]}}],
+                }}}
+            }
+            for i in range(5)
+        ]
+        calls = {"n": 0}
+
+        def transport(method, url, headers, body):
+            calls["n"] += 1
+            return pages[min(calls["n"] - 1, len(pages) - 1)]
+
+        mix = fetch_language_mix("u", token="t", transport=transport)
+        # Bounded to 3 pages even though the API offers more.
+        self.assertEqual(calls["n"], 3)
+        self.assertEqual(mix["languages"][0]["bytes"], 30)
+        self.assertEqual(mix["public_repos"], 3)
 
     def test_bubble_density_from_contributions_saturates(self):
         self.assertEqual(
@@ -400,6 +579,47 @@ GRAPHQL_PAYLOAD = {
 }
 
 
+LANGUAGES_PAYLOAD = {
+    "data": {
+        "user": {
+            "repositories": {
+                "totalCount": 4,
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [
+                    {
+                        "isPrivate": False,
+                        "languages": {
+                            "edges": [
+                                {"size": 800, "node": {"name": "Python", "color": "#3572A5"}},
+                                {"size": 200, "node": {"name": "JavaScript", "color": "#f1e05a"}},
+                            ]
+                        },
+                    },
+                    {
+                        "isPrivate": False,
+                        "languages": {
+                            "edges": [
+                                {"size": 400, "node": {"name": "Python", "color": "#3572A5"}},
+                            ]
+                        },
+                    },
+                    # Private repos never feed the mix, however big.
+                    {
+                        "isPrivate": True,
+                        "languages": {
+                            "edges": [
+                                {"size": 9999, "node": {"name": "Secret", "color": "#000000"}},
+                            ]
+                        },
+                    },
+                    {"isPrivate": False, "languages": {"edges": []}},
+                ],
+            }
+        }
+    }
+}
+
+
 class TestFetchParsing(unittest.TestCase):
     def test_parse_contributions_calendar_sum(self):
         parsed = parse_contributions(GRAPHQL_PAYLOAD)
@@ -458,6 +678,9 @@ class FakeTransport:
         if self.fail_on and self.fail_on in url:
             raise FetchError("simulated network failure")
         if url.endswith("/graphql"):
+            query = (body or {}).get("query", "")
+            if "languages" in query:
+                return LANGUAGES_PAYLOAD
             return GRAPHQL_PAYLOAD
         if "/search/issues" in url:
             query = urllib.parse.parse_qs(
@@ -497,6 +720,22 @@ class TestFetchActivityMocked(unittest.TestCase):
                 "merged_prs_7d": 6,
                 "open_prs": 3,
                 "failing_ci_repos": 1,
+                "language_mix": [
+                    {
+                        "language": "Python",
+                        "color": "#3572A5",
+                        "bytes": 1200,
+                        "share": 1200 / 1400,
+                    },
+                    {
+                        "language": "JavaScript",
+                        "color": "#f1e05a",
+                        "bytes": 200,
+                        "share": 200 / 1400,
+                    },
+                ],
+                "public_repos": 3,
+                "total_repos": 4,
                 "hour_ist": 1,
                 "minute_ist": 30,
                 "month": 12,
@@ -528,6 +767,16 @@ class TestFetchActivityMocked(unittest.TestCase):
             graphql_body["variables"]["from"], "2026-12-05T20:00:00Z")
         self.assertEqual(
             graphql_body["variables"]["to"], "2026-12-12T20:00:00Z")
+        # The language-mix query is a second, bounded GraphQL call:
+        # one page of 100 repos, no cursor on the first page, and it
+        # asks for languages — never a per-repo REST call per repo.
+        language_bodies = [
+            b for m, _, _, b in transport.calls
+            if m == "POST" and "languages" in (b or {}).get("query", "")
+        ]
+        self.assertEqual(len(language_bodies), 1)
+        self.assertIn("first: 100", language_bodies[0]["query"])
+        self.assertIsNone(language_bodies[0]["variables"]["after"])
         # Token travels in the header only, never in a URL or the result.
         for _, url, headers, _ in transport.calls:
             self.assertEqual(headers["Authorization"], "Bearer test-token")

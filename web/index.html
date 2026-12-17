@@ -20,7 +20,7 @@
     <strong>real GitHub activity</strong>. Commit a lot and the whale
     speeds up; merge pull requests and the koi gather; break CI and a
     storm rolls in. The panel below is generated from live data and
-    refreshed every hour. The four previews further down are
+    refreshed every 15 minutes. The four previews further down are
     <strong>simulated</strong>, and labelled as such, as are the
     season and festival previews in the seasons section.
   </p>
@@ -93,9 +93,20 @@
           preset, not from real activity.
         </p>
         <dl class="readout" id="readout" hidden></dl>
+        <p class="generated-ago" id="generated-ago" hidden></p>
         <h4 class="metrics-heading" id="metrics-heading" hidden>Activity behind it (last 7 days)</h4>
         <dl class="readout readout-metrics" id="metrics" hidden></dl>
       </aside>
+    </div>
+
+    <div class="legend-card" id="legend-card" hidden>
+      <h3 id="legend-heading">What the creatures mean</h3>
+      <p class="readout-source">
+        Every creature is a real number from the last 7 days of public
+        GitHub activity — nothing decorative, nothing hand-picked.
+      </p>
+      <ul class="legend-list" id="legend-list"></ul>
+      <div class="language-mix" id="language-mix" aria-label="Top languages by code bytes"></div>
     </div>
   </section>
 
@@ -105,11 +116,11 @@
       <span class="badge badge-real" id="clock-badge">Live</span>
     </div>
     <p class="section-note">
-      The panel above is a static SVG, refreshed hourly — a GitHub
+      The panel above is a static SVG, refreshed every 15 minutes — a GitHub
       README image cannot tick live, and neither can this one. This
       card <em>is</em> live: it reads your clock in India time, shows
       the current phase and the minutes until the next change, and
-      re-draws the little sky strip every minute. Every minute it also
+      re-draws the little sky strip every second. Every minute it also
       re-fetches <code>state.json</code> and reloads the panel when
       the generated hour has changed. The time buttons are
       <strong>simulated</strong> — they preview the sky strip at that
@@ -301,11 +312,19 @@
     <dl class="mapping">
       <div>
         <dt>Commits (7 days)</dt>
-        <dd>Ocean energy and whale speed — a quiet week drifts, a heavy week races.</dd>
+        <dd>Ocean energy and whale speed — a quiet week drifts, a heavy week races — and one eel per 500 commits, slithering mid-water.</dd>
+      </div>
+      <div>
+        <dt>Top languages (all repos, by code bytes)</dt>
+        <dd>Each koi is one language, wearing its GitHub colour and sized by its share — a dominant language swims big and often. Re-fetched every generation; the mix moves as the code does.</dd>
       </div>
       <div>
         <dt>Merged pull requests (7 days)</dt>
         <dd>How tightly the koi gather.</dd>
+      </div>
+      <div>
+        <dt>Public repos</dt>
+        <dd>One turtle per 30 repos, gliding slowly near the seafloor, and one seaweed stalk per 20 repos, rooted in the sand.</dd>
       </div>
       <div>
         <dt>Contributions (7 days)</dt>
@@ -329,13 +348,15 @@
       </div>
     </dl>
     <p class="section-note">
-      Honest limits: public data only, refreshed every hour rather
+      Honest limits: public data only, refreshed every 15 minutes rather
       than live, and the palette/season mapping is artistic. The numbers
       in the readout are the real inputs; the ocean is an interpretation
-      of them. The profile panel is a static SVG between hourly
-      refreshes — only the live clock card above ticks every minute,
-      and GitHub Camo may cache the README image for a while after a
-      refresh.
+      of them. The profile panel is a static SVG between refreshes — a
+      GitHub scheduled run can also be delayed, so the panel shows
+      "generated X min ago" and a watchdog re-triggers the refresh if
+      the state gets older than 45 minutes. Only the live clock card
+      above ticks every second, and GitHub Camo may cache the README
+      image for a while after a refresh.
     </p>
   </section>
 </main>

@@ -1,11 +1,55 @@
 {
   "bubble_density": 0.1125,
+  "eel_count": 1,
   "energy": 0.235,
   "festival": null,
   "festival_window": null,
+  "generated_at_ist": "2026-12-17 11:11 IST",
+  "generated_at_utc": "2026-12-17T05:41:57Z",
   "koi_count": 5,
   "koi_gather": 0.2,
+  "koi_school": [
+    {
+      "color": null,
+      "language": null,
+      "scale": 1.0,
+      "share": null
+    },
+    {
+      "color": null,
+      "language": null,
+      "scale": 1.0,
+      "share": null
+    },
+    {
+      "color": null,
+      "language": null,
+      "scale": 1.0,
+      "share": null
+    },
+    {
+      "color": null,
+      "language": null,
+      "scale": 1.0,
+      "share": null
+    },
+    {
+      "color": null,
+      "language": null,
+      "scale": 1.0,
+      "share": null
+    }
+  ],
   "label": "calm",
+  "language_mix": [],
+  "legend": {
+    "clock": "Clock is real IST time: the sky, sun and moon follow the hour and minute. The panel is a snapshot \u2014 regenerated every 15 minutes \u2014 while the demo page's clock ticks live every second.",
+    "eels": "Eels are recent commits: 1 quick eels, 1 per 500 commits in 7 days (6 commits).",
+    "koi": "Koi are the top languages by code bytes, but no language mix was supplied, so 5 generic koi swim instead (baseline 3 + 1 per open PR).",
+    "plants": "Seaweed is repos rooted in the seabed: 9 stalks (public repo count unknown, so the fallback bed grows).",
+    "turtles": "Turtles are the repo fleet: 2 slow turtles (public repo count unknown, so the fallback school swims).",
+    "whale": "Whale speed is total activity: 6 commits in 7 days \u2192 crossing in 40s (48s at zero energy, 14s at full energy)."
+  },
   "metrics": {
     "commits_7d": 6,
     "contributions_7d": 9,
@@ -16,15 +60,18 @@
     "minute_ist": 0,
     "month": 12,
     "open_prs": 2,
+    "public_repos": 0,
     "username": "GeltraxGT",
     "year": 0
   },
   "minute_ist": 0,
   "palette": "night",
+  "plant_count": 9,
   "season": "winter",
   "simulated": true,
   "storm": false,
   "time_ist": "23:00",
   "time_of_day": "night",
+  "turtle_count": 2,
   "whale_speed": 40.01
 }
