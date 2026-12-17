@@ -142,18 +142,145 @@ class RenderSvgTest(unittest.TestCase):
             self.assertEqual(len(by_class(root, "koi")), count)
 
     def test_koi_cluster_as_gather_rises(self):
-        def x_spread(gather):
-            svg = render_svg(make_state(koi_count=10, koi_gather=gather))
-            xs = [
-                float(match)
-                for match in re.findall(
-                    r'class="koi" transform="translate\(([\d.]+)', svg
-                )
-            ]
-            self.assertEqual(len(xs), 10)
-            return max(xs) - min(xs)
+        """Gather tightens the depth band the koi swim in.
 
-        self.assertLess(x_spread(1.0), x_spread(0.0) / 2)
+        The band is read off the animateMotion paths: at gather 1.0
+        every path's mid-depth sits in a narrow band around the
+        centre; at gather 0.0 the paths span the whole water column.
+        """
+        def depth_spread(gather):
+            svg = render_svg(make_state(koi_count=10, koi_gather=gather))
+            mids = []
+            for path in re.findall(
+                r'class="koi"><animateMotion[^>]*path="([^"]+)"', svg
+            ):
+                ys = [float(v) for v in re.findall(r"-?[\d.]+", path)][1::2]
+                mids.append(sum(ys) / len(ys))
+            self.assertEqual(len(mids), 10)
+            return max(mids) - min(mids)
+
+        self.assertLess(depth_spread(1.0), depth_spread(0.0) / 2)
+
+    def test_koi_swim_whole_panel_on_distinct_paths(self):
+        svg = render_svg(make_state(koi_count=10, koi_gather=0.5))
+        motions = re.findall(
+            r'<g class="koi"><animateMotion dur="([\d.]+)s" '
+            r'begin="(-?[\d.]+)s"[^>]*path="([^"]+)"', svg
+        )
+        self.assertEqual(len(motions), 10)
+        durs = [float(d) for d, _, _ in motions]
+        paths = [p for _, _, p in motions]
+        # Distinct speeds, distinct paths, both directions present.
+        self.assertEqual(len(set(durs)), 10)
+        self.assertEqual(len(set(paths)), 10)
+        starts = [float(re.findall(r"-?[\d.]+", p)[0]) for p in paths]
+        self.assertIn(-90.0, starts)  # left -> right
+        self.assertIn(990.0, starts)  # right -> left
+        # Every path crosses the whole panel, not a local bob.
+        for path in paths:
+            xs = [float(v) for v in re.findall(r"-?[\d.]+", path)][0::2]
+            self.assertLessEqual(min(xs), -90.0)
+            self.assertGreaterEqual(max(xs), 990.0)
+
+    def test_koi_do_not_start_stacked(self):
+        """At t=0 no two koi centres are within 55px of each other,
+        and the school spans the panel."""
+        for gather in (0.0, 0.5, 1.0):
+            svg = render_svg(make_state(koi_count=12, koi_gather=gather))
+            motions = re.findall(
+                r'<g class="koi"><animateMotion dur="([\d.]+)s" '
+                r'begin="(-?[\d.]+)s"[^>]*path="([^"]+)"', svg
+            )
+            self.assertEqual(len(motions), 12)
+            points = []
+            for dur_s, begin_s, path in motions:
+                nums = [float(v) for v in re.findall(r"-?[\d.]+", path)]
+                p0, p1, p2, p3 = (
+                    (nums[0], nums[1]), (nums[2], nums[3]),
+                    (nums[4], nums[5]), (nums[6], nums[7]),
+                )
+                dur, begin = float(dur_s), float(begin_s)
+                frac = ((-begin) % dur) / dur
+                mt = 1.0 - frac
+                points.append((
+                    mt ** 3 * p0[0] + 3 * mt * mt * frac * p1[0]
+                    + 3 * mt * frac * frac * p2[0] + frac ** 3 * p3[0],
+                    mt ** 3 * p0[1] + 3 * mt * mt * frac * p1[1]
+                    + 3 * mt * frac * frac * p2[1] + frac ** 3 * p3[1],
+                ))
+            for i in range(len(points)):
+                for j in range(i + 1, len(points)):
+                    dist = (
+                        (points[i][0] - points[j][0]) ** 2
+                        + (points[i][1] - points[j][1]) ** 2
+                    ) ** 0.5
+                    self.assertGreaterEqual(
+                        dist, 55.0,
+                        f"koi {i} and {j} start {dist:.1f}px apart "
+                        f"at gather {gather}",
+                    )
+            xs = [p[0] for p in points]
+            self.assertGreater(max(xs) - min(xs), 600.0)
+
+    def test_koi_wear_language_colours(self):
+        state = make_state(
+            koi_count=3,
+            koi_school=[
+                {"language": "Python", "color": "#3572a5",
+                 "share": 0.5, "scale": 1.2},
+                {"language": "Go", "color": "#00add8",
+                 "share": 0.1, "scale": 0.8},
+                {"language": None, "color": None,
+                 "share": 0.0, "scale": 1.0},
+            ],
+        )
+        svg = render_svg(state)
+        self.assertIn("#3572a5", svg)
+        self.assertIn("#00add8", svg)
+        # The scaled koi really is bigger: its bitmap rects carry the
+        # 1.2x transform.
+        self.assertIn("scale(1.2)", svg)
+
+    def test_turtles_eels_and_plants_follow_state(self):
+        state = make_state(
+            turtle_count=5, eel_count=4, plant_count=8)
+        root = parse(render_svg(state))
+        self.assertEqual(len(by_class(root, "turtle")), 5)
+        self.assertEqual(len(by_class(root, "eel")), 4)
+        self.assertEqual(len(by_class(root, "seaweed")), 8)
+        self.assertGreater(len(by_class(root, "turtle-pixel")), 50)
+        # Turtles are the slowest creatures: every turtle crossing
+        # takes longer than the whale's.
+        turtle_durs = [
+            float(motion.get("dur")[:-1])
+            for parent in by_class(root, "turtle")
+            for motion in parent.iter()
+            if motion.tag.endswith("animateMotion")
+        ]
+        self.assertEqual(len(turtle_durs), 5)
+        self.assertTrue(all(d >= 55.0 for d in turtle_durs))
+        # Eels are the quickest: every eel crossing beats the whale.
+        eel_durs = [
+            float(motion.get("dur")[:-1])
+            for parent in by_class(root, "eel")
+            for motion in parent.iter()
+            if motion.tag.endswith("animateMotion")
+        ]
+        self.assertEqual(len(eel_durs), 4)
+        self.assertTrue(all(d <= 17.0 for d in eel_durs))
+
+    def test_presets_render_with_new_creatures(self):
+        for name, preset in PRESETS.items():
+            with self.subTest(preset=name):
+                state = compute_state(preset)
+                root = parse(render_svg(state))
+                self.assertEqual(len(by_class(root, "koi")), state["koi_count"])
+                self.assertEqual(
+                    len(by_class(root, "turtle")), state["turtle_count"])
+                self.assertEqual(
+                    len(by_class(root, "eel")), state["eel_count"])
+                self.assertEqual(
+                    len(by_class(root, "seaweed")), state["plant_count"])
 
     def test_bubble_count_increases_with_density(self):
         counts = []
@@ -301,6 +428,10 @@ class RenderSvgTest(unittest.TestCase):
         self.assertIn("minute_ist", state)
         self.assertIn("time_ist", state)
         self.assertIn("time_of_day", state)
+        # The freshness stamp the watchdog and the demo's
+        # "generated X min ago" line read.
+        self.assertIn("generated_at_utc", state)
+        self.assertIn("generated_at_ist", state)
         self.assertEqual(
             state["time_ist"],
             f"{state['metrics']['hour_ist']:02d}:"
@@ -311,8 +442,17 @@ class RenderSvgTest(unittest.TestCase):
         refresh = (REPO_ROOT / ".github" / "workflows" / "refresh.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn('"17 * * * *"', refresh)  # hourly, not 6-hourly
-        self.assertNotIn("*/6", refresh)
+        # Every 15 minutes, not hourly: GitHub scheduled runs are
+        # best-effort and skipped hours on 2026-12-17, leaving the
+        # clock stale. A watchdog re-triggers the refresh when the
+        # committed state gets older than 45 minutes.
+        self.assertIn('"*/15 * * * *"', refresh)
+        self.assertNotIn('"17 * * * *"', refresh)
+        watch = (REPO_ROOT / ".github" / "workflows"
+                 / "staleness-watch.yml").read_text(encoding="utf-8")
+        self.assertIn("generated_at_utc", watch)
+        self.assertIn("45", watch)
+        self.assertIn("refresh.yml", watch)
 
     def test_palettes_differ(self):
         rendered = {

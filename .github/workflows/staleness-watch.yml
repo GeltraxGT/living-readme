@@ -1,0 +1,79 @@
+name: Staleness watch
+
+# GitHub scheduled runs are best-effort: on 2026-12-17 the hourly
+# refresh cron skipped hours (5h/9h gaps), leaving the panel's clock
+# hours stale. This watchdog runs twice an hour, reads the committed
+# assets/state.json from main, and — only when its generated_at_utc
+# stamp is older than 45 minutes (or missing/unparseable) — dispatches
+# the refresh workflow. It never generates or commits anything itself,
+# and never dispatches when the panel is fresh, so a healthy refresh
+# cadence costs nothing but a read.
+on:
+  schedule:
+    # Twice an hour, offset from the refresh cron's :00/:15/:30/:45.
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check state.json freshness, dispatch refresh if stale
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import urllib.request
+          from datetime import datetime, timezone
+
+          MAX_AGE_MINUTES = 45
+          STATE_URL = (
+              "https://raw.githubusercontent.com/GeltraxGT/living-readme/"
+              "main/assets/state.json"
+          )
+
+          def dispatch():
+              subprocess.run(
+                  ["gh", "workflow", "run", "refresh.yml", "--ref", "main"],
+                  check=True,
+              )
+              print("dispatched refresh.yml")
+
+          try:
+              with urllib.request.urlopen(STATE_URL, timeout=30) as resp:
+                  state = json.loads(resp.read().decode("utf-8"))
+          except Exception as exc:
+              print(f"could not read state.json ({exc}); dispatching refresh")
+              dispatch()
+              sys.exit(0)
+
+          stamp = state.get("generated_at_utc")
+          try:
+              generated = datetime.fromisoformat(
+                  str(stamp).replace("Z", "+00:00")
+              )
+          except (ValueError, TypeError):
+              print(f"generated_at_utc missing/unparseable ({stamp!r}); "
+                    "dispatching refresh")
+              dispatch()
+              sys.exit(0)
+          if generated.tzinfo is None:
+              generated = generated.replace(tzinfo=timezone.utc)
+          age = (datetime.now(timezone.utc) - generated).total_seconds() / 60
+          print(f"state.json generated {age:.1f} min ago "
+                f"(stamp {stamp}, limit {MAX_AGE_MINUTES} min)")
+          if age > MAX_AGE_MINUTES:
+              print("stale; dispatching refresh")
+              dispatch()
+          else:
+              print("fresh; nothing to do")
+          PY

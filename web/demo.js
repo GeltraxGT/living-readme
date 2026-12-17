@@ -62,7 +62,7 @@
     });
   }
 
-  /* The real panel is regenerated every hour; bypass stale caches
+  /* The real panel is regenerated every 15 minutes; bypass stale caches
      so visitors see the current ocean, not last week's. */
   function fresh(url) {
     return url + "?v=" + Date.now();
@@ -111,7 +111,8 @@
     ["season", "Season", titleCase],
     ["festival", "Festival", formatFestival],
     ["storm", "Storm (failing CI)", formatYesNo],
-    ["simulated", "Simulated?", formatYesNo]
+    ["simulated", "Simulated?", formatYesNo],
+    ["generated_at_ist", "Generated (IST)", String]
   ];
 
   var METRIC_FIELDS = [
@@ -120,6 +121,7 @@
     ["contributions_7d", "Contributions", String],
     ["merged_prs_7d", "Merged pull requests", String],
     ["open_prs", "Open pull requests", String],
+    ["public_repos", "Public repos", String],
     ["failing_ci_repos", "Repos with failing CI", String],
     ["hour_ist", "Hour (IST)", String],
     ["minute_ist", "Minute (IST)", String],
@@ -148,13 +150,14 @@
   /* Live clock (IST): ticks every second for the display, re-draws
      the sky strip and re-fetches state.json every minute, and reloads
      the real panel when the generated hour has changed. The panel
-     itself is a static SVG refreshed hourly — only this card is live.
+     itself is a static SVG refreshed every 15 minutes — only this card is live.
      The sky strip mirrors the generator's time-of-day keyframes
      (living/render.py _TIME_KEYFRAMES) in miniature: same minute
      boundaries, same sun arc 06:00-18:00 and moon at night. */
   var lastStateHour = null;
   var lastStateMinute = null;
   var lastStateSeason = null;
+  var lastGeneratedAt = null; /* Date of state.json's generated_at_utc */
   var simTotal = null; /* null = live; otherwise simulated minutes */
 
   /* Phase boundaries, same as the generator: dawn 05:00, day 09:00,
@@ -336,12 +339,17 @@
     /* Re-fetch state.json every minute; reload the panel only when
        the generated hour/minute actually changed. */
     tickClock();
+    updateGeneratedAgo();
     fetch(fresh(REAL_STATE), { cache: "no-store" })
       .then(function (response) {
         if (!response.ok) throw new Error("state.json: HTTP " + response.status);
         return response.json();
       })
       .then(function (state) {
+        if (state.generated_at_utc) {
+          lastGeneratedAt = new Date(state.generated_at_utc);
+          updateGeneratedAgo();
+        }
         if (state.metrics) {
           var hour = state.metrics.hour_ist;
           var minute = state.metrics.minute_ist;
@@ -355,6 +363,74 @@
         }
       })
       .catch(function () { /* keep the old panel; next minute retries */ });
+  }
+
+  /* "Generated X min ago", from state.json's generated_at_utc stamp.
+     The panel is a snapshot refreshed every 15 minutes — this line is
+     the honest freshness readout, updated every minute. A state with
+     no stamp says so instead of pretending to be fresh. */
+  function updateGeneratedAgo() {
+    var el = $("#generated-ago");
+    if (!el) return;
+    if (!lastGeneratedAt || isNaN(lastGeneratedAt.getTime())) {
+      el.textContent =
+        "Generated at: unknown — this state.json carries no generation timestamp.";
+      el.hidden = false;
+      return;
+    }
+    var ageMin = Math.max(0, Math.round((Date.now() - lastGeneratedAt.getTime()) / 60000));
+    var ageText = ageMin < 1
+      ? "less than a minute ago"
+      : ageMin === 1 ? "1 minute ago" : ageMin + " minutes ago";
+    el.textContent =
+      "Panel generated " + ageText +
+      " (refreshed every 15 minutes; a watchdog re-triggers the refresh if it gets older than 45 minutes).";
+    el.hidden = false;
+  }
+
+  /* Legend: what each creature stands for, straight from state.json's
+     legend dict, plus the live language mix with GitHub colour swatches. */
+  var LEGEND_ORDER = ["whale", "koi", "turtles", "eels", "plants", "clock"];
+  var LEGEND_TITLES = {
+    whale: "Whale", koi: "Koi", turtles: "Turtles",
+    eels: "Eels", plants: "Seaweed", clock: "Clock"
+  };
+
+  function showLegend(state) {
+    var card = $("#legend-card");
+    var list = $("#legend-list");
+    if (!card || !list || !state || typeof state.legend !== "object") return;
+    list.textContent = "";
+    LEGEND_ORDER.forEach(function (key) {
+      var text = state.legend[key];
+      if (typeof text !== "string" || !text) return;
+      var li = document.createElement("li");
+      var strong = document.createElement("strong");
+      strong.textContent = (LEGEND_TITLES[key] || key) + ": ";
+      li.appendChild(strong);
+      li.appendChild(document.createTextNode(text));
+      list.appendChild(li);
+    });
+    if (list.children.length === 0) return;
+    var mix = $("#language-mix");
+    if (mix && Array.isArray(state.language_mix)) {
+      mix.textContent = "";
+      state.language_mix.forEach(function (entry) {
+        if (!entry || typeof entry.language !== "string") return;
+        var chip = document.createElement("span");
+        chip.className = "lang-chip";
+        var swatch = document.createElement("span");
+        swatch.className = "lang-swatch";
+        swatch.style.backgroundColor = entry.color || "#888888";
+        chip.appendChild(swatch);
+        chip.appendChild(document.createTextNode(
+          entry.language + " " +
+          Math.round(Number(entry.share || 0) * 1000) / 10 + "%"
+        ));
+        mix.appendChild(chip);
+      });
+    }
+    card.hidden = false;
   }
 
   function wireLiveClock() {
@@ -381,6 +457,11 @@
       lastStateMinute = state.metrics.minute_ist;
     }
     if (state.season) lastStateSeason = state.season;
+    if (state.generated_at_utc) {
+      lastGeneratedAt = new Date(state.generated_at_utc);
+    }
+    updateGeneratedAgo();
+    showLegend(state);
     $("#readout-loading").hidden = true;
     var readout = $("#readout");
     if (fillReadout(readout, state, STATE_FIELDS) > 0) {

@@ -382,7 +382,48 @@ class TestOutputs(CliTestCase):
         self.assertEqual(code, 0)
         rendered_state, width, height = self.calls["render_svg"][0]
         self.assertEqual((width, height), (900, 450))  # contract defaults
-        self.assertEqual(rendered_state, self.read_state())
+        # The generation timestamp is stamped after rendering, so the
+        # written state is the rendered state plus generated_at_*.
+        written = self.read_state()
+        for key in ("generated_at_utc", "generated_at_ist"):
+            written.pop(key, None)
+        self.assertEqual(rendered_state, written)
+
+    def test_generated_at_is_stamped_fresh(self):
+        from datetime import datetime, timezone
+
+        code, _, _ = self.run_cli(*self.generate_args("--preset", "calm"))
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        self.assertIn("generated_at_utc", state)
+        self.assertIn("generated_at_ist", state)
+        generated = datetime.fromisoformat(
+            state["generated_at_utc"].replace("Z", "+00:00"))
+        age = (datetime.now(timezone.utc) - generated).total_seconds()
+        self.assertGreaterEqual(age, 0.0)
+        self.assertLess(age, 120.0)
+        self.assertTrue(state["generated_at_ist"].endswith(" IST"))
+
+    def test_generated_at_ignores_preview_time_and_date(self):
+        """--time/--date preview the clock, never the stamp: a dusk
+        preview generated at noon must not claim it was made at dusk."""
+        code, _, _ = self.run_cli(*self.generate_args(
+            "--preset", "busy", "--date", "2026-11-08", "--time", "23:00"))
+        self.assertEqual(code, 0)
+        state = self.read_state()
+        # The fake compute_state echoes the activity as metrics, so
+        # the preview clock shows up there (the real compute_state
+        # also writes time_ist).
+        self.assertEqual(state["metrics"]["hour_ist"], 23)
+        self.assertEqual(state["metrics"]["minute_ist"], 0)
+        self.assertEqual(state["metrics"]["month"], 11)
+        from datetime import datetime
+
+        generated = datetime.fromisoformat(
+            state["generated_at_utc"].replace("Z", "+00:00"))
+        # The stamp is today, not the preview date.
+        self.assertEqual(
+            generated.date(), datetime.now(generated.tzinfo).date())
 
     def test_state_json_is_sorted_and_newline_terminated(self):
         code, _, _ = self.run_cli(*self.generate_args("--preset", "calm"))
@@ -680,7 +721,10 @@ class TestSeasonFestival(CliTestCase):
         )
         self.assertEqual(code, 0)
         rendered_state, _, _ = self.calls["render_svg"][0]
-        self.assertEqual(rendered_state, self.read_state())
+        written = self.read_state()
+        for key in ("generated_at_utc", "generated_at_ist"):
+            written.pop(key, None)
+        self.assertEqual(rendered_state, written)
         self.assertEqual(rendered_state["festival"]["id"], "diwali")
 
 

@@ -10,9 +10,11 @@ Crazy Concepts series by [GeltraxGT](https://github.com/GeltraxGT).
 ![The real panel, generated from GeltraxGT activity](docs/screenshots/panel-real.gif)
 
 *Above: the real panel at generation time (busy week, dusk in IST,
-winter). It is regenerated from live data every hour — the
+winter). It is regenerated from live data every 15 minutes — the
 current version is [`assets/living.svg`](assets/living.svg), with its
-state readout in [`assets/state.json`](assets/state.json).*
+state readout in [`assets/state.json`](assets/state.json). The demo
+page shows "generated X min ago" next to the readout, so the freshness
+is visible instead of assumed.*
 
 ## How the ocean maps to activity
 
@@ -23,8 +25,11 @@ Nothing is hand-picked and nothing is backdated.
 |---|---|---|
 | Whale speed | Commits (7d) | Energy 0.15 floor → 1.0 at ~60 commits; crossing 48s → 14s |
 | Label | Commits (7d) | `calm` <10, `active` 10–29, `busy` 30+; `storm` overrides |
-| Koi gathering | Merged PRs (7d) | Scatter → tight school, saturating at 5 merges |
-| Koi count | Open PRs | Baseline school of 3 + 1 per open PR, capped at 10 |
+| Koi | Top languages by code bytes (all repos, re-fetched) | Each koi is one language in its GitHub colour, sized by share: ≥15% → 3 koi, ≥5% → 2, else 1; top 8 languages, max 12 koi. Live mix at last generation: TypeScript 56.5%, Python 20.8%, JavaScript 8.0%, HTML 5.4%, Dart 2.5%, Go 2.3%, CSS 1.9%, Swift 0.6% (it moves as the code does — never hardcoded) |
+| Koi gathering | Merged PRs (7d) | Tightens the depth band the koi swim in, saturating at 5 merges |
+| Turtles | Public repos | 1 slow turtle per 30 public repos (1–5) — the repo fleet, gliding near the seafloor |
+| Eels | Commits (7d) | 1 quick eel per 500 commits (1–4) — recent commits, slithering mid-water |
+| Seaweed | Public repos | 1 stalk per 20 public repos (3–9) — repos rooted in the seabed, swaying with their own phase |
 | Bubbles / plankton | Contributions (7d) | Density saturates at 80 |
 | Clock | IST hour + minute | Continuous sky: gradients interpolate dawn→day→dusk→night (dawn 05:00–08:59, day 09:00–16:59, dusk 17:00–19:59, night otherwise); sun arcs 06:00–18:00, moon at night, stars fade in after dark; caption shows e.g. `19:39 IST · dusk` |
 | Season | Month (India-aware) | winter Dec–Feb, spring Mar–Apr, summer May–Jun, monsoon Jul–Sep, autumn Oct–Nov — drives the base sky/water colours, a strong tint (stronger in a storm), particles and creature tempo, so it reads even through storm rain |
@@ -138,10 +143,13 @@ week (winter), generated with
 The demo page ([web/](web/), live at
 https://geltraxgt.github.io/living-readme/) has a live clock card:
 current IST time, its phase, minutes to the next change, and a small
-sky strip re-rendered client-side every minute from the visitor's
-local IST time. The profile panel itself is a static SVG refreshed
-hourly — a GitHub README image cannot tick live, and this repo does
-not pretend otherwise.
+sky strip re-rendered client-side every second from the visitor's
+local IST time — that card is truly live. It also shows a legend
+("What the creatures mean", straight from `state.json`) with the live
+language mix and GitHub colour swatches, and "generated X min ago"
+next to the readout. The profile panel itself is a static SVG
+refreshed every 15 minutes — a GitHub README image cannot tick live,
+and this repo does not pretend otherwise.
 
 ## Run it yourself
 
@@ -152,15 +160,21 @@ python -m living generate --preset busy --date 2026-11-08  # Diwali preview (sim
 python -m living generate --preset busy --time 19:39       # dusk preview (simulated)
 python -m living generate --preset busy --time 23:00 --season winter  # winter night (simulated)
 python -m living generate --data snapshot.json            # from an activity snapshot
-python3 -m unittest discover -s tests -v                  # 146 tests, stdlib only
+python3 -m unittest discover -s tests -v                  # 179 tests, stdlib only
 ```
 
 Exit codes: `0` ok, `2` usage/input error, `1` runtime failure.
 Fetch failures raise — the panel is never fabricated on error.
 
 A GitHub Actions workflow (`.github/workflows/refresh.yml`) regenerates
-`assets/living.svg` + `assets/state.json` every hour and commits
-only if they changed, with an honest bot message.
+`assets/living.svg` + `assets/state.json` every 15 minutes and commits
+only if they changed, with an honest bot message. A second workflow
+(`.github/workflows/staleness-watch.yml`) runs twice an hour and
+re-triggers the refresh when the committed `state.json` is older than
+45 minutes — GitHub scheduled runs are best-effort and were observed
+skipping hours on 2026-12-17, which is what left the panel's clock
+stale. Every generation stamps `generated_at_utc` / `generated_at_ist`
+into `state.json`, so freshness is measurable, not assumed.
 
 ## Architecture
 
@@ -182,12 +196,16 @@ Binding build contract: [`CONTRACT.md`](CONTRACT.md).
 
 ## Honest limits
 
-- Refresh cadence is hourly, not real-time; the panel is a snapshot.
-  The profile SVG is static between refreshes — GitHub Camo caches
-  README images too, so a profile viewer may see the previous hour's
-  panel for a while after a refresh. The demo page re-fetches
-  `state.json` every minute and reloads the panel when its hour
-  changes; only its clock card and sky strip are truly live.
+- Refresh cadence is every 15 minutes, not real-time; the panel is a
+  snapshot. The profile SVG is static between refreshes — GitHub Camo
+  caches README images too, so a profile viewer may see the previous
+  panel for a while after a refresh, and a delayed scheduled run can
+  leave the caption up to 15 minutes behind the clock (plus Camo
+  cache) even when everything is working; the watchdog caps a missed
+  run at 45 minutes. The demo page re-fetches `state.json` every
+  minute and reloads the panel when its hour changes, and shows
+  "generated X min ago"; only its clock card and sky strip are truly
+  live (ticking every second).
 - Public data only, one account; private activity is invisible to it.
 - Festival dates are a fixed 2025–2027 table; lunar dates are
   approximate (±1 day) and the table ends at 2027 — a later year
@@ -211,7 +229,7 @@ panels, e.g.
 [![Living README — pixel ocean reacting to real GitHub activity](https://raw.githubusercontent.com/GeltraxGT/living-readme/main/assets/living.svg)](https://geltraxgt.github.io/living-readme/)
 ```
 
-The hourly refresh in this repo keeps it current automatically; the
+The 15-minute refresh in this repo keeps it current automatically; the
 profile would only carry the image link.
 
 ## What it could become
