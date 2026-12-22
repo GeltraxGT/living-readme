@@ -25,133 +25,133 @@
     "end": "2026-12-27",
     "start": "2026-12-23"
   },
-  "generated_at_ist": "2026-12-23 00:26 IST",
-  "generated_at_utc": "2026-12-22T18:56:05Z",
+  "generated_at_ist": "2026-12-23 00:41 IST",
+  "generated_at_utc": "2026-12-22T19:11:07Z",
   "koi_count": 12,
   "koi_gather": 1.0,
   "koi_school": [
     {
       "color": "#3178c6",
       "language": "TypeScript",
-      "scale": 1.55,
-      "share": 0.5642
+      "scale": 1.54,
+      "share": 0.5625
     },
     {
       "color": "#3178c6",
       "language": "TypeScript",
-      "scale": 1.55,
-      "share": 0.5642
+      "scale": 1.54,
+      "share": 0.5625
     },
     {
       "color": "#3178c6",
       "language": "TypeScript",
-      "scale": 1.55,
-      "share": 0.5642
+      "scale": 1.54,
+      "share": 0.5625
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.01,
-      "share": 0.2072
+      "share": 0.2061
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.01,
-      "share": 0.2072
+      "share": 0.2061
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.01,
-      "share": 0.2072
+      "share": 0.2061
     },
     {
       "color": "#f1e05a",
       "language": "JavaScript",
       "scale": 0.82,
-      "share": 0.0809
+      "share": 0.0804
     },
     {
       "color": "#f1e05a",
       "language": "JavaScript",
       "scale": 0.82,
-      "share": 0.0809
+      "share": 0.0804
     },
     {
       "color": "#e34c26",
       "language": "HTML",
       "scale": 0.78,
-      "share": 0.0545
+      "share": 0.0542
     },
     {
       "color": "#e34c26",
       "language": "HTML",
       "scale": 0.78,
-      "share": 0.0545
+      "share": 0.0542
     },
     {
       "color": "#00b4ab",
       "language": "Dart",
       "scale": 0.74,
-      "share": 0.0255
+      "share": 0.0267
     },
     {
       "color": "#00add8",
       "language": "Go",
-      "scale": 0.73,
-      "share": 0.0231
+      "scale": 0.74,
+      "share": 0.0249
     }
   ],
   "label": "storm",
   "language_mix": [
     {
-      "bytes": 69805341,
+      "bytes": 69955070,
       "color": "#3178c6",
       "language": "TypeScript",
-      "share": 0.5642
+      "share": 0.5625
     },
     {
       "bytes": 25632865,
       "color": "#3572a5",
       "language": "Python",
-      "share": 0.2072
+      "share": 0.2061
     },
     {
-      "bytes": 10004129,
+      "bytes": 10004432,
       "color": "#f1e05a",
       "language": "JavaScript",
-      "share": 0.0809
+      "share": 0.0804
     },
     {
-      "bytes": 6746507,
+      "bytes": 6746615,
       "color": "#e34c26",
       "language": "HTML",
-      "share": 0.0545
+      "share": 0.0542
     },
     {
-      "bytes": 3150869,
+      "bytes": 3326593,
       "color": "#00b4ab",
       "language": "Dart",
-      "share": 0.0255
+      "share": 0.0267
     },
     {
-      "bytes": 2858614,
+      "bytes": 3096861,
       "color": "#00add8",
       "language": "Go",
-      "share": 0.0231
+      "share": 0.0249
     },
     {
-      "bytes": 2343301,
+      "bytes": 2369851,
       "color": "#663399",
       "language": "CSS",
-      "share": 0.0189
+      "share": 0.0191
     },
     {
       "bytes": 800796,
       "color": "#f05138",
       "language": "Swift",
-      "share": 0.0065
+      "share": 0.0064
     },
     {
       "bytes": 793809,
@@ -169,7 +169,7 @@
   "legend": {
     "clock": "Clock is real IST time: the sky, sun and moon follow the hour and minute. The panel is a snapshot \u2014 regenerated every 15 minutes \u2014 while the demo page's clock ticks live every second.",
     "eels": "Eels are recent commits: 1 quick eels, 1 per 500 commits in 7 days (61 commits).",
-    "koi": "Koi are the top languages by code bytes (TypeScript 56.4%, Python 20.7%, JavaScript 8.1%, HTML 5.5%, Dart 2.5%, Go 2.3%, CSS 1.9%, Swift 0.7%); a koi wears its language's GitHub colour and its size grows with its share \u2014 12 koi in the water.",
+    "koi": "Koi are the top languages by code bytes (TypeScript 56.2%, Python 20.6%, JavaScript 8.0%, HTML 5.4%, Dart 2.7%, Go 2.5%, CSS 1.9%, Swift 0.6%); a koi wears its language's GitHub colour and its size grows with its share \u2014 12 koi in the water.",
     "plants": "Seaweed is repos rooted in the seabed: 8 stalks, 1 per 20 public repos (165 public repos).",
     "turtles": "Turtles are the repo fleet: 5 slow turtles, 1 per 30 public repos (165 public repos).",
     "whale": "Whale speed is total activity: 61 commits in 7 days \u2192 crossing in 14s (48s at zero energy, 14s at full energy)."
@@ -181,20 +181,20 @@
     "failing_ci_repos": 1,
     "hour_ist": 0,
     "merged_prs_7d": 15,
-    "minute_ist": 25,
+    "minute_ist": 40,
     "month": 12,
     "open_prs": 6,
     "public_repos": 165,
     "username": "GeltraxGT",
     "year": 2026
   },
-  "minute_ist": 25,
+  "minute_ist": 40,
   "palette": "night",
   "plant_count": 8,
   "season": "winter",
   "simulated": false,
   "storm": true,
-  "time_ist": "00:25",
+  "time_ist": "00:40",
   "time_of_day": "night",
   "turtle_count": 5,
   "whale_speed": 14.0
