@@ -25,8 +25,8 @@
     "end": "2026-12-27",
     "start": "2026-12-23"
   },
-  "generated_at_ist": "2026-12-23 23:11 IST",
-  "generated_at_utc": "2026-12-23T17:41:05Z",
+  "generated_at_ist": "2026-12-23 23:26 IST",
+  "generated_at_utc": "2026-12-23T17:56:06Z",
   "koi_count": 12,
   "koi_gather": 1.0,
   "koi_school": [
@@ -52,19 +52,19 @@
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.25
+      "share": 0.2498
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.25
+      "share": 0.2498
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.25
+      "share": 0.2498
     },
     {
       "color": "#f1e05a",
@@ -100,13 +100,13 @@
       "color": "#00add8",
       "language": "Go",
       "scale": 0.73,
-      "share": 0.0226
+      "share": 0.0227
     }
   ],
   "label": "storm",
   "language_mix": [
     {
-      "bytes": 70639368,
+      "bytes": 70699442,
       "color": "#3178c6",
       "language": "TypeScript",
       "share": 0.5147
@@ -115,16 +115,16 @@
       "bytes": 34313668,
       "color": "#3572a5",
       "language": "Python",
-      "share": 0.25
+      "share": 0.2498
     },
     {
-      "bytes": 11918698,
+      "bytes": 11920185,
       "color": "#f1e05a",
       "language": "JavaScript",
       "share": 0.0868
     },
     {
-      "bytes": 7919070,
+      "bytes": 7919139,
       "color": "#e34c26",
       "language": "HTML",
       "share": 0.0577
@@ -136,16 +136,16 @@
       "share": 0.0242
     },
     {
-      "bytes": 3096861,
+      "bytes": 3122714,
       "color": "#00add8",
       "language": "Go",
-      "share": 0.0226
+      "share": 0.0227
     },
     {
-      "bytes": 2797229,
+      "bytes": 2811323,
       "color": "#663399",
       "language": "CSS",
-      "share": 0.0204
+      "share": 0.0205
     },
     {
       "bytes": 800796,
@@ -169,7 +169,7 @@
   "legend": {
     "clock": "Clock is real IST time: the sky, sun and moon follow the hour and minute. The panel is a snapshot \u2014 regenerated every 15 minutes \u2014 while the demo page's clock ticks live every second.",
     "eels": "Eels are recent commits: 1 quick eels, 1 per 500 commits in 7 days (77 commits).",
-    "koi": "Koi are the top languages by code bytes (TypeScript 51.5%, Python 25.0%, JavaScript 8.7%, HTML 5.8%, Dart 2.4%, Go 2.3%, CSS 2.0%, Swift 0.6%); a koi wears its language's GitHub colour and its size grows with its share \u2014 12 koi in the water.",
+    "koi": "Koi are the top languages by code bytes (TypeScript 51.5%, Python 25.0%, JavaScript 8.7%, HTML 5.8%, Dart 2.4%, Go 2.3%, CSS 2.1%, Swift 0.6%); a koi wears its language's GitHub colour and its size grows with its share \u2014 12 koi in the water.",
     "plants": "Seaweed is repos rooted in the seabed: 8 stalks, 1 per 20 public repos (166 public repos).",
     "turtles": "Turtles are the repo fleet: 5 slow turtles, 1 per 30 public repos (166 public repos).",
     "whale": "Whale speed is total activity: 77 commits in 7 days \u2192 crossing in 14s (48s at zero energy, 14s at full energy)."
@@ -181,20 +181,20 @@
     "failing_ci_repos": 1,
     "hour_ist": 23,
     "merged_prs_7d": 15,
-    "minute_ist": 10,
+    "minute_ist": 25,
     "month": 12,
     "open_prs": 6,
     "public_repos": 166,
     "username": "GeltraxGT",
     "year": 2026
   },
-  "minute_ist": 10,
+  "minute_ist": 25,
   "palette": "night",
   "plant_count": 8,
   "season": "winter",
   "simulated": false,
   "storm": true,
-  "time_ist": "23:10",
+  "time_ist": "23:25",
   "time_of_day": "night",
   "turtle_count": 5,
   "whale_speed": 14.0
