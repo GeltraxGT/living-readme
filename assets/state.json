@@ -25,8 +25,8 @@
     "end": "2026-12-27",
     "start": "2026-12-23"
   },
-  "generated_at_ist": "2026-12-24 19:11 IST",
-  "generated_at_utc": "2026-12-24T13:41:03Z",
+  "generated_at_ist": "2026-12-24 19:24 IST",
+  "generated_at_utc": "2026-12-24T13:54:13Z",
   "koi_count": 12,
   "koi_gather": 1.0,
   "koi_school": [
@@ -34,73 +34,73 @@
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.5147
+      "share": 0.5142
     },
     {
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.5147
+      "share": 0.5142
     },
     {
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.5147
+      "share": 0.5142
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.2498
+      "share": 0.2496
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.2498
+      "share": 0.2496
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.2498
+      "share": 0.2496
     },
     {
       "color": "#f1e05a",
       "language": "JavaScript",
       "scale": 0.83,
-      "share": 0.0868
+      "share": 0.0867
     },
     {
       "color": "#f1e05a",
       "language": "JavaScript",
       "scale": 0.83,
-      "share": 0.0868
+      "share": 0.0867
     },
     {
       "color": "#e34c26",
       "language": "HTML",
       "scale": 0.79,
-      "share": 0.0577
+      "share": 0.0576
     },
     {
       "color": "#e34c26",
       "language": "HTML",
       "scale": 0.79,
-      "share": 0.0577
+      "share": 0.0576
     },
     {
       "color": "#00b4ab",
       "language": "Dart",
       "scale": 0.74,
-      "share": 0.0242
+      "share": 0.0252
     },
     {
       "color": "#00add8",
       "language": "Go",
       "scale": 0.73,
-      "share": 0.0227
+      "share": 0.0228
     }
   ],
   "label": "storm",
@@ -109,40 +109,40 @@
       "bytes": 70699442,
       "color": "#3178c6",
       "language": "TypeScript",
-      "share": 0.5147
+      "share": 0.5142
     },
     {
       "bytes": 34313668,
       "color": "#3572a5",
       "language": "Python",
-      "share": 0.2498
+      "share": 0.2496
     },
     {
       "bytes": 11920185,
       "color": "#f1e05a",
       "language": "JavaScript",
-      "share": 0.0868
+      "share": 0.0867
     },
     {
       "bytes": 7919139,
       "color": "#e34c26",
       "language": "HTML",
-      "share": 0.0577
+      "share": 0.0576
     },
     {
-      "bytes": 3326593,
+      "bytes": 3462141,
       "color": "#00b4ab",
       "language": "Dart",
-      "share": 0.0242
+      "share": 0.0252
     },
     {
-      "bytes": 3122714,
+      "bytes": 3131518,
       "color": "#00add8",
       "language": "Go",
-      "share": 0.0227
+      "share": 0.0228
     },
     {
-      "bytes": 2811323,
+      "bytes": 2812723,
       "color": "#663399",
       "language": "CSS",
       "share": 0.0205
@@ -169,7 +169,7 @@
   "legend": {
     "clock": "Clock is real IST time: the sky, sun and moon follow the hour and minute. The panel is a snapshot \u2014 regenerated every 15 minutes \u2014 while the demo page's clock ticks live every second.",
     "eels": "Eels are recent commits: 1 quick eels, 1 per 500 commits in 7 days (58 commits).",
-    "koi": "Koi are the top languages by code bytes (TypeScript 51.5%, Python 25.0%, JavaScript 8.7%, HTML 5.8%, Dart 2.4%, Go 2.3%, CSS 2.1%, Swift 0.6%); a koi wears its language's GitHub colour and its size grows with its share \u2014 12 koi in the water.",
+    "koi": "Koi are the top languages by code bytes (TypeScript 51.4%, Python 25.0%, JavaScript 8.7%, HTML 5.8%, Dart 2.5%, Go 2.3%, CSS 2.1%, Swift 0.6%); a koi wears its language's GitHub colour and its size grows with its share \u2014 12 koi in the water.",
     "plants": "Seaweed is repos rooted in the seabed: 8 stalks, 1 per 20 public repos (166 public repos).",
     "turtles": "Turtles are the repo fleet: 5 slow turtles, 1 per 30 public repos (166 public repos).",
     "whale": "Whale speed is total activity: 58 commits in 7 days \u2192 crossing in 15s (48s at zero energy, 14s at full energy)."
@@ -181,20 +181,20 @@
     "failing_ci_repos": 1,
     "hour_ist": 19,
     "merged_prs_7d": 9,
-    "minute_ist": 10,
+    "minute_ist": 24,
     "month": 12,
     "open_prs": 6,
     "public_repos": 166,
     "username": "GeltraxGT",
     "year": 2026
   },
-  "minute_ist": 10,
+  "minute_ist": 24,
   "palette": "dusk",
   "plant_count": 8,
   "season": "winter",
   "simulated": false,
   "storm": true,
-  "time_ist": "19:10",
+  "time_ist": "19:24",
   "time_of_day": "dusk",
   "turtle_count": 5,
   "whale_speed": 14.96
