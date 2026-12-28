@@ -4,8 +4,8 @@
   "energy": 0.7167,
   "festival": null,
   "festival_window": null,
-  "generated_at_ist": "2026-12-28 18:26 IST",
-  "generated_at_utc": "2026-12-28T12:56:04Z",
+  "generated_at_ist": "2026-12-28 18:41 IST",
+  "generated_at_utc": "2026-12-28T13:11:10Z",
   "koi_count": 12,
   "koi_gather": 0.0,
   "koi_school": [
@@ -13,49 +13,49 @@
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.512
+      "share": 0.5118
     },
     {
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.512
+      "share": 0.5118
     },
     {
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.512
+      "share": 0.5118
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.2484
+      "share": 0.2482
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.2484
+      "share": 0.2482
     },
     {
       "color": "#3572a5",
       "language": "Python",
       "scale": 1.07,
-      "share": 0.2484
+      "share": 0.2482
     },
     {
       "color": "#f1e05a",
       "language": "JavaScript",
-      "scale": 0.83,
-      "share": 0.09
+      "scale": 0.84,
+      "share": 0.0905
     },
     {
       "color": "#f1e05a",
       "language": "JavaScript",
-      "scale": 0.83,
-      "share": 0.09
+      "scale": 0.84,
+      "share": 0.0905
     },
     {
       "color": "#e34c26",
@@ -88,19 +88,19 @@
       "bytes": 70753200,
       "color": "#3178c6",
       "language": "TypeScript",
-      "share": 0.512
+      "share": 0.5118
     },
     {
       "bytes": 34318000,
       "color": "#3572a5",
       "language": "Python",
-      "share": 0.2484
+      "share": 0.2482
     },
     {
-      "bytes": 12443400,
+      "bytes": 12514218,
       "color": "#f1e05a",
       "language": "JavaScript",
-      "share": 0.09
+      "share": 0.0905
     },
     {
       "bytes": 7975424,
@@ -160,20 +160,20 @@
     "failing_ci_repos": 1,
     "hour_ist": 18,
     "merged_prs_7d": 0,
-    "minute_ist": 25,
+    "minute_ist": 40,
     "month": 12,
     "open_prs": 6,
     "public_repos": 167,
     "username": "GeltraxGT",
     "year": 2026
   },
-  "minute_ist": 25,
+  "minute_ist": 40,
   "palette": "dusk",
   "plant_count": 8,
   "season": "winter",
   "simulated": false,
   "storm": true,
-  "time_ist": "18:25",
+  "time_ist": "18:40",
   "time_of_day": "dusk",
   "turtle_count": 5,
   "whale_speed": 23.63
