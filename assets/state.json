@@ -2,10 +2,31 @@
   "bubble_density": 0.2375,
   "eel_count": 1,
   "energy": 0.405,
-  "festival": null,
-  "festival_window": null,
-  "generated_at_ist": "2026-12-31 23:56 IST",
-  "generated_at_utc": "2026-12-31T18:26:00Z",
+  "festival": {
+    "approximate": false,
+    "blurb": "The year turns over; the ocean starts fresh.",
+    "colours": [
+      "#ffd23f",
+      "#ff5e3a",
+      "#7ec8ff"
+    ],
+    "date": "2027-01-01",
+    "dates": {
+      "2027": "2027-01-01"
+    },
+    "end": "2027-01-01",
+    "id": "new-year",
+    "name": "New Year",
+    "particle": "confetti",
+    "region": "Worldwide",
+    "year": 2027
+  },
+  "festival_window": {
+    "end": "2027-01-03",
+    "start": "2026-12-30"
+  },
+  "generated_at_ist": "2027-01-01 00:11 IST",
+  "generated_at_utc": "2026-12-31T18:41:04Z",
   "koi_count": 12,
   "koi_gather": 0.0,
   "koi_school": [
@@ -156,24 +177,24 @@
   "metrics": {
     "commits_7d": 18,
     "contributions_7d": 19,
-    "day_of_month": 31,
+    "day_of_month": 1,
     "failing_ci_repos": 1,
-    "hour_ist": 23,
+    "hour_ist": 0,
     "merged_prs_7d": 0,
-    "minute_ist": 55,
-    "month": 12,
+    "minute_ist": 10,
+    "month": 1,
     "open_prs": 6,
     "public_repos": 167,
     "username": "GeltraxGT",
-    "year": 2026
+    "year": 2027
   },
-  "minute_ist": 55,
+  "minute_ist": 10,
   "palette": "night",
   "plant_count": 8,
   "season": "winter",
   "simulated": false,
   "storm": true,
-  "time_ist": "23:55",
+  "time_ist": "00:10",
   "time_of_day": "night",
   "turtle_count": 5,
   "whale_speed": 34.23
