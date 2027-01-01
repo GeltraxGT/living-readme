@@ -25,8 +25,8 @@
     "end": "2027-01-03",
     "start": "2026-12-30"
   },
-  "generated_at_ist": "2027-01-01 17:22 IST",
-  "generated_at_utc": "2027-01-01T11:52:46Z",
+  "generated_at_ist": "2027-01-02 01:02 IST",
+  "generated_at_utc": "2027-01-01T19:32:25Z",
   "koi_count": 12,
   "koi_gather": 0.0,
   "koi_school": [
@@ -34,19 +34,19 @@
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.5116
+      "share": 0.5115
     },
     {
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.5116
+      "share": 0.5115
     },
     {
       "color": "#3178c6",
       "language": "TypeScript",
       "scale": 1.47,
-      "share": 0.5116
+      "share": 0.5115
     },
     {
       "color": "#3572a5",
@@ -82,13 +82,13 @@
       "color": "#e34c26",
       "language": "HTML",
       "scale": 0.79,
-      "share": 0.058
+      "share": 0.0581
     },
     {
       "color": "#e34c26",
       "language": "HTML",
       "scale": 0.79,
-      "share": 0.058
+      "share": 0.0581
     },
     {
       "color": "#00b4ab",
@@ -109,7 +109,7 @@
       "bytes": 70753200,
       "color": "#3178c6",
       "language": "TypeScript",
-      "share": 0.5116
+      "share": 0.5115
     },
     {
       "bytes": 34318000,
@@ -124,10 +124,10 @@
       "share": 0.0905
     },
     {
-      "bytes": 8022210,
+      "bytes": 8033519,
       "color": "#e34c26",
       "language": "HTML",
-      "share": 0.058
+      "share": 0.0581
     },
     {
       "bytes": 3467638,
@@ -169,7 +169,7 @@
   "legend": {
     "clock": "Clock is real IST time: the sky, sun and moon follow the hour and minute. The panel is a snapshot \u2014 regenerated every 15 minutes \u2014 while the demo page's clock ticks live every second.",
     "eels": "Eels are recent commits: 1 quick eels, 1 per 500 commits in 7 days (15 commits).",
-    "koi": "Koi are the top languages by code bytes (TypeScript 51.2%, Python 24.8%, JavaScript 9.0%, HTML 5.8%, Dart 2.5%, Go 2.3%, CSS 2.1%, Swift 0.6%); a koi wears its language's GitHub colour and its size grows with its share \u2014 12 koi in the water.",
+    "koi": "Koi are the top languages by code bytes (TypeScript 51.1%, Python 24.8%, JavaScript 9.0%, HTML 5.8%, Dart 2.5%, Go 2.3%, CSS 2.1%, Swift 0.6%); a koi wears its language's GitHub colour and its size grows with its share \u2014 12 koi in the water.",
     "plants": "Seaweed is repos rooted in the seabed: 8 stalks, 1 per 20 public repos (167 public repos).",
     "turtles": "Turtles are the repo fleet: 5 slow turtles, 1 per 30 public repos (167 public repos).",
     "whale": "Whale speed is total activity: 15 commits in 7 days \u2192 crossing in 36s (48s at zero energy, 14s at full energy)."
@@ -177,25 +177,25 @@
   "metrics": {
     "commits_7d": 15,
     "contributions_7d": 16,
-    "day_of_month": 1,
+    "day_of_month": 2,
     "failing_ci_repos": 1,
-    "hour_ist": 17,
+    "hour_ist": 1,
     "merged_prs_7d": 0,
-    "minute_ist": 22,
+    "minute_ist": 2,
     "month": 1,
     "open_prs": 6,
     "public_repos": 167,
     "username": "GeltraxGT",
     "year": 2027
   },
-  "minute_ist": 22,
-  "palette": "dusk",
+  "minute_ist": 2,
+  "palette": "night",
   "plant_count": 8,
   "season": "winter",
   "simulated": false,
   "storm": true,
-  "time_ist": "17:22",
-  "time_of_day": "dusk",
+  "time_ist": "01:02",
+  "time_of_day": "night",
   "turtle_count": 5,
   "whale_speed": 35.67
 }
